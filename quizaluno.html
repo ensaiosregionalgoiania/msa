@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<title>QuizSync · Teoria Musical</title>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  :root{--bg:#0e1014;--card:#171a21;--line:#262a34;--text:#e9ebf1;--muted:#8b91a1;
+    --ok:#43e0a1;--bad:#ff6b6b;--warm:#ffb547;--accent:#7aa2ff}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+  .screen{min-height:100%;padding:24px 20px calc(24px + env(safe-area-inset-bottom));
+    max-width:520px;margin:0 auto;display:flex;flex-direction:column;justify-content:center;gap:16px}
+  .screen[hidden]{display:none}
+  h1{margin:0;font-size:28px}
+  h1 span{color:var(--muted);font-weight:500}
+  p{margin:0}
+  .muted{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input{width:100%;background:#0f1218;color:var(--text);border:1px solid var(--line);border-radius:10px;
+    padding:12px;font:inherit;font-size:17px}
+  button{font:inherit;font-weight:700;font-size:17px;border:0;border-radius:12px;padding:14px 18px;
+    background:var(--ok);color:#062a1c;width:100%;cursor:pointer}
+  button.ghost{background:#222632;color:var(--text);border:1px solid var(--line)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .msg{min-height:1.4em;font-size:14px;color:var(--muted)}
+  .msg.bad{color:var(--bad)}
+  .spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--ok);
+    animation:spin 1s linear infinite;margin:0 auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  ol{margin:0;padding-left:20px;color:var(--muted);font-size:15px}
+  ol li{margin:4px 0}
+
+  #play{position:fixed;inset:0;padding:0;max-width:none;margin:0;display:flex;flex-direction:column;background:#111419}
+  #play[hidden]{display:none}
+  .topbar{padding:calc(16px + env(safe-area-inset-top)) 20px 12px;border-bottom:1px solid var(--line)}
+  #progress{font-size:13px;color:var(--muted);margin-bottom:6px}
+  #question{font-size:20px;font-weight:700;line-height:1.3}
+  .timerWrap{height:6px;background:#0f1218;border-radius:99px;overflow:hidden;margin-top:12px}
+  .timerWrap>i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s linear}
+  #opts{flex:1;display:grid;gap:10px;padding:16px 20px calc(20px + env(safe-area-inset-bottom));align-content:start;overflow-y:auto}
+  .opt{display:flex;align-items:center;gap:12px;padding:18px;border:2px solid var(--line);
+    border-radius:14px;background:#171a21;font-size:17px;font-weight:600;cursor:pointer;transition:transform .05s;text-align:left;color:var(--text)}
+  .opt:active{transform:scale(.98)}
+  .opt .letter{width:34px;height:34px;border-radius:50%;background:#262a34;color:var(--muted);
+    display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0}
+  .opt.chosen{border-color:var(--accent);background:rgba(122,162,255,.10)}
+  .opt.correct{border-color:var(--ok);background:rgba(67,224,161,.12)}
+  .opt.correct .letter{background:var(--ok);color:#062a1c}
+  .opt.wrong{border-color:var(--bad);background:rgba(255,107,107,.08)}
+  .opt.wrong .letter{background:var(--bad);color:#2a0606}
+  .opt:disabled{cursor:default;opacity:1}
+
+  .confirmBar{
+    position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));
+    display:flex;gap:10px;z-index:10;
+  }
+  .confirmBar button{flex:1}
+  #confirmBtn{background:var(--ok);color:#062a1c}
+  #confirmBtn:disabled{opacity:.4}
+  #cancelBtn{background:#222632;color:var(--text);border:1px solid var(--line);flex:0 0 auto;width:auto;padding:14px 20px}
+
+  .feedback{position:fixed;inset:auto 20px calc(90px + env(safe-area-inset-bottom)) 20px;
+    padding:14px 18px;border-radius:12px;font-weight:700;text-align:center;font-size:16px;z-index:10}
+  .feedback.ok{background:rgba(67,224,161,.18);color:var(--ok);border:1px solid var(--ok)}
+  .feedback.bad{background:rgba(255,107,107,.15);color:var(--bad);border:1px solid var(--bad)}
+  .feedback.warm{background:rgba(255,181,71,.15);color:var(--warm);border:1px solid var(--warm)}
+  .feedback.info{background:rgba(122,162,255,.15);color:var(--accent);border:1px solid var(--accent)}
+
+  .big{text-align:center}
+  .big .score{font-size:84px;font-weight:800;line-height:1;color:var(--ok);font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:#0f1218;border:1px solid var(--line);border-radius:10px;padding:12px}
+  .stat .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .v small{font-size:13px;font-weight:500;color:var(--muted)}
+  .stat .k{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<section class="screen" id="join">
+  <h1>QuizSync <span>· aluno</span></h1>
+  <p class="muted">Responda ao questionário de Teoria Musical.</p>
+  <form class="card" id="joinForm" autocomplete="off">
+    <label for="name">Seu nome</label>
+    <input id="name" maxlength="24" placeholder="ex.: Ana">
+    <div id="hostRow" style="margin-top:14px">
+      <label for="host">Código do anfitrião</label>
+      <input id="host" placeholder="quiz-xxxxxx" autocapitalize="off" spellcheck="false">
+    </div>
+    <div style="margin-top:16px"><button id="joinBtn" type="submit">Entrar</button></div>
+    <p class="msg" id="joinMsg" style="margin-top:10px"></p>
+  </form>
+</section>
+
+<section class="screen" id="lobby" hidden>
+  <div class="spin"></div>
+  <h1 style="text-align:center" id="lobbyTitle">Conectado</h1>
+  <p class="muted" style="text-align:center" id="lobbyMsg">Aguardando o professor iniciar…</p>
+  <div class="card">
+    <ol>
+      <li>Mantenha esta tela aberta.</li>
+      <li>O professor vai exibir uma pergunta por vez.</li>
+      <li>Escolha uma alternativa e toque em <b>Confirmar</b>.</li>
+      <li>Você não verá se acertou — o professor revela o gabarito.</li>
+      <li>Ao final você recebe sua nota e classificação.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="screen" id="play" hidden>
+  <div class="topbar">
+    <div id="progress">—</div>
+    <div id="question">Aguardando pergunta…</div>
+    <div class="timerWrap"><i id="timerBar"></i></div>
+  </div>
+  <div id="opts"></div>
+  <div class="confirmBar">
+    <button id="confirmBtn" disabled>Confirmar resposta</button>
+    <button id="cancelBtn" class="ghost" hidden>Trocar</button>
+  </div>
+</section>
+
+<section class="screen" id="results" hidden>
+  <div class="big">
+    <div class="muted" id="resName"></div>
+    <div class="score" id="resScore">0</div>
+    <div id="resGrade" style="font-size:18px;font-weight:700"></div>
+  </div>
+  <div class="stats" id="resStats"></div>
+  <p class="muted" style="text-align:center" id="resSummary">Fique nesta página — o professor pode iniciar outra rodada.</p>
+</section>
+
+<section class="screen" id="lost" hidden>
+  <h1>Desconectado</h1>
+  <p class="muted" id="lostMsg">A conexão com o professor foi perdida.</p>
+  <button id="rejoinBtn" class="ghost">Reconectar</button>
+</section>
+
+<script>
+'use strict';
+const $ = (s)=>document.querySelector(s);
+const fmt = (v,d=0)=>(v==null||!isFinite(v))?'—':v.toFixed(d);
+const params = new URLSearchParams(location.search);
+
+let peer=null, conn=null, myName='';
+let round=null;
+let connectTimer=null;
+let selectedIdx=null;        // alternativa atualmente selecionada (ainda não confirmada)
+let confirmedIdx=null;       // alternativa confirmada nesta pergunta
+let barRAF=0;
+
+/* Histórico de respostas do aluno (persistido) */
+const HISTORY_KEY='quizsync-history-v1';
+function loadHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||'{}');}catch(e){return {};}}
+function saveHistory(h){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(h));}catch(e){}}
+let history = loadHistory();
+function recordAnswer(numero, idx, qText){
+  history[numero] = { idx, qText, ts:Date.now() };
+  saveHistory(history);
+}
+
+function show(id){for(const s of document.querySelectorAll('.screen'))s.hidden=s.id!==id;}
+function store(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function load(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function setJoinMsg(t,bad){const m=$('#joinMsg');m.textContent=t;m.className='msg'+(bad?' bad':'');}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+/* ---------- conexão ---------- */
+function join(){
+  myName = ($('#name').value.trim().slice(0,24)) || ('Aluno '+Math.floor(10+Math.random()*90));
+  $('#name').value = myName;
+  store('quizsync-name',myName);
+  const host = $('#host').value.trim();
+  if(!host){setJoinMsg('Digite o código do professor.',true);return;}
+  if(typeof Peer==='undefined'){setJoinMsg('PeerJS não carregou — verifique a internet.',true);return;}
+  $('#joinBtn').disabled=true;
+  setJoinMsg('Conectando…');
+  show('join');
+  keepAwake();
+  cleanup();
+  peer=new Peer({debug:1});
+  peer.on('open',()=>{ conn=peer.connect(host,{reliable:true,serialization:'json'}); wireConn(conn); });
+  peer.on('error',(err)=>{
+    console.warn(err);
+    if(conn&&conn.open)return;
+    fail(err.type==='peer-unavailable'
+      ? 'Professor não encontrado. A página dele ainda está aberta? Escaneie o QR de novo.'
+      : 'Erro de conexão: '+err.type);
+  });
+  clearTimeout(connectTimer);
+  connectTimer=setTimeout(()=>{ if(!conn||!conn.open)fail('Tempo esgotado. Tente de novo.'); },20000);
+}
+function fail(msg){clearTimeout(connectTimer);cleanup();show('join');$('#joinBtn').disabled=false;setJoinMsg(msg,true);}
+function cleanup(){
+  try{if(conn)conn.close();}catch(e){}
+  try{if(peer)peer.destroy();}catch(e){}
+  conn=null;peer=null;
+}
+function wireConn(c){
+  c.on('open',()=>{
+    clearTimeout(connectTimer);
+    $('#joinBtn').disabled=false;
+    setJoinMsg('');
+    c.send({type:'hello',name:myName});
+    $('#lobbyTitle').textContent='Olá, '+myName;
+    $('#lobbyMsg').textContent='Aguardando o professor iniciar…';
+    show('lobby');
+  });
+  c.on('data',onData);
+  c.on('close',()=>{ if(c===conn)lost(); });
+  c.on('error',(e)=>console.warn('conn erro',e));
+}
+function lost(){round=null;conn=null;show('lost');}
+function send(msg){try{if(conn&&conn.open)conn.send(msg);}catch(e){}}
+
+function onData(m){
+  if(!m||typeof m!=='object')return;
+  switch(m.type){
+    case 'question': onQuestion(m); break;
+    case 'reveal': onReveal(m); break;
+    case 'final': onFinal(m); break;
+  }
+}
+
+/* ---------- pergunta ---------- */
+function onQuestion(m){
+  round={
+    round:m.round, durationMs:m.durationMs||600000, options:m.options,
+    correct:null, answered:false, index:m.index, total:m.total,
+    startLocal:performance.now()
+  };
+  selectedIdx=null;
+  confirmedIdx=null;
+
+  $('#progress').textContent=`Pergunta ${m.index+1} de ${m.total}`;
+  $('#question').textContent = m.qText || 'Escolha a alternativa correta';
+  const opts=$('#opts');opts.innerHTML='';
+  m.options.forEach((o,i)=>{
+    const b=document.createElement('button');
+    b.className='opt';b.type='button';b.dataset.idx=String(i);
+    b.innerHTML=`<span class="letter">${String.fromCharCode(65+i)}</span><span>${escapeHtml(o)}</span>`;
+    b.addEventListener('click',()=>selecionar(i));
+    opts.appendChild(b);
+  });
+
+  $('#confirmBtn').disabled=true;
+  $('#confirmBtn').textContent='Confirmar resposta';
+  $('#cancelBtn').hidden=true;
+
+  show('play');
+  keepAwake();
+  cancelAnimationFrame(barRAF);
+  barRAF=requestAnimationFrame(barTick);
+}
+
+function barTick(){
+  if(!round){$('#timerBar').style.width='0';return;}
+  const now=performance.now();
+  const p=Math.min(1,Math.max(0,(now-round.startLocal)/round.durationMs));
+  $('#timerBar').style.width=(p*100).toFixed(1)+'%';
+  if(p<1)barRAF=requestAnimationFrame(barTick);
+}
+
+function selecionar(idx){
+  if(!round||round.answered)return;
+  selectedIdx=idx;
+  document.querySelectorAll('#opts .opt').forEach(b=>{
+    b.classList.toggle('chosen', +b.dataset.idx===idx);
+  });
+  $('#confirmBtn').disabled=false;
+  $('#cancelBtn').hidden=false;
+  if(navigator.vibrate){try{navigator.vibrate(10);}catch(e){}}
+}
+
+function confirmar(){
+  if(!round||round.answered)return;
+  if(selectedIdx==null)return;
+  round.answered=true;
+  confirmedIdx=selectedIdx;
+
+  document.querySelectorAll('#opts .opt').forEach(b=>{
+    b.disabled=true;
+    b.classList.remove('chosen');
+    if(+b.dataset.idx===selectedIdx)b.classList.add('chosen');
+  });
+  $('#confirmBtn').disabled=true;
+  $('#confirmBtn').textContent='Resposta enviada';
+  $('#cancelBtn').hidden=true;
+
+  // guarda no histórico local
+  const qText = $('#question').textContent;
+  recordAnswer(round.index, confirmedIdx, qText);
+
+  send({type:'answer',round:round.round,idx:confirmedIdx});
+  if(navigator.vibrate){try{navigator.vibrate(30);}catch(e){}}
+  showFeedback('Resposta enviada!','info',1200);
+}
+
+function onReveal(m){
+  if(!round||m.round!==round.round)return;
+  round.correct=m.correct;
+  document.querySelectorAll('#opts .opt').forEach(b=>{
+    const i=+b.dataset.idx;
+    b.disabled=true;
+    b.classList.remove('chosen');
+    if(i===m.correct)b.classList.add('correct');
+    else if(confirmedIdx!=null && i===confirmedIdx)b.classList.add('wrong');
+  });
+  if(confirmedIdx==null) showFeedback('Não respondeu','warm',2500);
+  else if(confirmedIdx===m.correct) showFeedback('Acertou!','ok',2500);
+  else showFeedback('Errou','bad',2500);
+}
+function showFeedback(text,kind,ms){
+  document.querySelectorAll('.feedback').forEach(f=>f.remove());
+  const f=document.createElement('div');
+  f.className='feedback '+kind;f.textContent=text;
+  document.body.appendChild(f);
+  setTimeout(()=>f.remove(),ms||1500);
+}
+
+/* ---------- resultado final ---------- */
+function onFinal(m){
+  $('#resName').textContent=myName;
+  $('#resScore').textContent=fmt(m.score,0);
+  $('#resGrade').textContent = m.score>=90?'Excelente!':m.score>=70?'Muito bom':m.score>=50?'Na média':'Continue praticando';
+  const stat=(v,k)=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  $('#resStats').innerHTML=
+    stat(`${m.correct}<small>/${m.total}</small>`,'Acertos')+
+    stat(`#${m.rank}<small>/${m.of}</small>`,'Classificação')+
+    stat(`${fmt(m.score,1)}<small>/100</small>`,'Nota');
+  show('results');
+  cancelAnimationFrame(barRAF);
+}
+
+/* ---------- diversos ---------- */
+let wakeLock=null;
+async function keepAwake(){
+  try{ if('wakeLock'in navigator && !wakeLock){ wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{wakeLock=null;}); } }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&conn)keepAwake(); });
+
+/* ---------- init ---------- */
+$('#joinForm').addEventListener('submit',(e)=>{e.preventDefault();join();});
+$('#rejoinBtn').addEventListener('click',join);
+$('#confirmBtn').addEventListener('click',confirmar);
+$('#cancelBtn').addEventListener('click',()=>{
+  if(!round||round.answered)return;
+  selectedIdx=null;
+  document.querySelectorAll('#opts .opt').forEach(b=>b.classList.remove('chosen'));
+  $('#confirmBtn').disabled=true;
+  $('#cancelBtn').hidden=true;
+});
+window.addEventListener('beforeunload',cleanup);
+
+$('#name').value=load('quizsync-name')||'';
+if(params.get('host')){$('#host').value=params.get('host');$('#hostRow').hidden=true;}
+if(!$('#name').value)$('#name').focus();
+</script>
+</body>
+</html>

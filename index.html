@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuizSync · anfitrião</title>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root{--bg:#0e1014;--card:#171a21;--line:#262a34;--text:#e9ebf1;--muted:#8b91a1;
+    --ok:#43e0a1;--bad:#ff6b6b;--warm:#ffb547;--accent:#7aa2ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  h1{margin:0;font-size:20px}h1 span{color:var(--muted);font-weight:500}
+  h2{margin:0 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+  .status{font-size:13px;color:var(--muted)}.status.bad{color:var(--bad)}
+  main{display:grid;gap:16px;padding:16px;max-width:1200px;margin:0 auto;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+  .wide{grid-column:1/-1}
+  #qr{background:#fff;padding:12px;border-radius:10px;width:max-content;margin:0 auto 12px;min-height:264px;min-width:264px;display:grid;place-items:center;color:#555}
+  .code{text-align:center;font:600 18px ui-monospace,Menlo,monospace;letter-spacing:.05em}
+  #joinLink{display:block;text-align:center;color:var(--accent);font-size:12px;word-break:break-all;margin-top:6px}
+  input,textarea{width:100%;background:#0f1218;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+  textarea{min-height:140px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  .hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+  .hint code{background:#0f1218;padding:1px 4px;border-radius:4px}
+  button{font:inherit;font-weight:600;border:1px solid var(--line);background:#222632;color:var(--text);padding:10px 14px;border-radius:10px;cursor:pointer}
+  button.primary{background:var(--ok);border-color:var(--ok);color:#062a1c}
+  button.danger{background:transparent;border-color:var(--bad);color:var(--bad)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  ul{list-style:none;margin:0;padding:0}
+  #players li{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  #players li:last-child{border-bottom:0}
+  #players b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pill{font-size:12px;padding:2px 9px;border-radius:99px;background:#262a34;color:var(--muted);white-space:nowrap}
+  .pill.ok{background:rgba(67,224,161,.14);color:var(--ok)}
+  .pill.warn{background:rgba(255,181,71,.14);color:var(--warm)}
+  .pill.bad{background:rgba(255,107,107,.14);color:var(--bad)}
+  .qbox{font-size:22px;font-weight:700;margin:0 0 8px}
+  .qmeta{font-size:13px;color:var(--muted);margin-bottom:14px;font-variant-numeric:tabular-nums}
+  .opts{display:grid;gap:8px}
+  .opt{display:grid;grid-template-columns:26px 1fr 90px;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0f1218}
+  .opt b{font-size:14px}
+  .opt .count{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+  .opt.correct{border-color:var(--ok);background:rgba(67,224,161,.08)}
+  .opt.distractor{border-color:var(--bad);background:rgba(255,107,107,.06)}
+  .tableWrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+  th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:nth-child(2),td:nth-child(2){text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  td.score{font-weight:700;color:var(--ok)}
+  .toast{padding:10px 12px;border-radius:10px;background:#0f1218;border:1px solid var(--line);font-size:13px;color:var(--muted);margin-top:10px}
+  .toast.warn{border-color:var(--warm);color:var(--warm)}
+  .responded{
+    display:flex;align-items:baseline;gap:10px;
+    background:#0f1218;border:1px solid var(--line);border-radius:10px;
+    padding:14px 18px;margin-top:12px;
+    transition:border-color .2s, background .2s;
+  }
+  .responded #respondedCount{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+  .responded .respondedLabel{font-size:13px;color:var(--muted)}
+  .responded.full{border-color:var(--ok);background:rgba(67,224,161,.10)}
+  .responded.full #respondedCount{color:var(--ok)}
+  .responded.full .respondedLabel{color:var(--ok)}
+</style>
+</head>
+<body>
+<header>
+  <h1>QuizSync <span>· anfitrião · Teoria Musical</span></h1>
+  <div id="status" class="status">Conectando…</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Entrada da turma</h2>
+    <div id="qr">Gerando…</div>
+    <div class="code" id="hostCode">—</div>
+    <a id="joinLink" target="_blank" rel="noopener"></a>
+    <p class="hint" id="fileWarn" hidden>⚠️ Página aberta como arquivo local. Celulares não abrem <code>file://</code>. Sirva via HTTPS (GitHub Pages, Netlify) ou mesma rede Wi-Fi.</p>
+    <details style="margin-top:12px">
+      <summary style="cursor:pointer;font-size:13px;color:var(--muted)">URL do cliente</summary>
+      <input id="clientUrl" spellcheck="false" style="margin-top:8px">
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Alunos <span id="count"></span></h2>
+    <ul id="players"><li style="color:var(--muted);text-align:center;padding:24px 0">Aguardando alunos…</li></ul>
+  </section>
+
+  <section class="card wide">
+    <h2>Configuração da rodada</h2>
+    <p class="hint">
+      Questionário de <b>Teoria Musical</b> (47 perguntas). A cada rodada o sistema mostra <b>uma pergunta</b>
+      e os alunos escolhem uma alternativa. A resposta só é enviada após o aluno clicar em <b>Confirmar</b>.
+      O professor revela o gabarito quando quiser.
+    </p>
+    <p class="hint">
+      Total de perguntas: <b id="totalRoundsLabel">47</b> &nbsp;·&nbsp;
+      Pergunta atual: <b id="currentRoundLabel">—</b>
+    </p>
+    <div class="buttons">
+      <button id="resetBtn">🔄 Reiniciar do zero</button>
+    </div>
+    <div id="bankMsg" class="toast" hidden></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Rodada <span id="roundNo"></span></h2>
+    <div class="qbox" id="qText">—</div>
+    <div class="qmeta" id="qMeta">Aguardando início</div>
+    <div class="opts" id="opts"></div>
+
+    <div id="respondedBox" class="responded">
+      <span id="respondedCount">0 / 0</span>
+      <span class="respondedLabel">responderam</span>
+    </div>
+
+    <div class="buttons">
+      <button id="startBtn" class="primary" disabled>Iniciar quiz</button>
+      <button id="nextBtn" hidden>Próxima pergunta</button>
+      <button id="revealBtn" hidden>👁️ Revelar gabarito</button>
+      <button id="reopenBtn" hidden>Reabrir respostas</button>
+      <button id="endBtn" class="danger" hidden>Encerrar e classificar</button>
+    </div>
+    <div id="hint" class="toast" hidden></div>
+  </section>
+
+  <section class="card wide" id="rankCard" hidden>
+    <h2>Classificação · rodada <span id="rankRound"></span></h2>
+    <div class="tableWrap"><table id="rankTable"></table></div>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = (s)=>document.querySelector(s);
+const esc = (s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v,d=0)=>(v==null||!isFinite(v))?'—':v.toFixed(d);
+
+/* ============================================================
+   VETOR DE PERGUNTAS (47 perguntas de Teoria Musical)
+   ============================================================ */
+const BANCO_PERGUNTAS = [
+  { numero:1, fase:1, pergunta:"O que é música?", opcoes:["é a arte do silêncio.","é a arte de expressar sentimentimentos.","Não sei.","é a arte dos ruídos."], respostaCorreta:1 },
+  { numero:2, fase:1, pergunta:"Qual o elemento que se baseia na divisão ordenada do tempo, combinando sons curtos, longos e silêncios?", opcoes:["timbre","harmonia","melodia","ritmo"], respostaCorreta:3 },
+  { numero:3, fase:1, pergunta:"O que é altura?", opcoes:["é a propriedade do som ser curto ou longo.","é a propriedade do som ser fraco ou forte.","é a propriedade do som ser grave, médio ou agudo.","é a propriedade que permite reconhecer a origem do som."], respostaCorreta:2 },
+  { numero:4, fase:1, pergunta:"O que é som?", opcoes:["é tudo o que ouvimos.","é tudo o que vemos.","é tudo o que produz sons naturais.","é tudo o que sentimos."], respostaCorreta:0 },
+  { numero:5, fase:1, pergunta:"Quais são os elementos mais importantes da música?", opcoes:["harmonia, ritmo e arte.","melodia, timbre e harmonia","melodia, intensidade e altura","melodia, harmonia e ritmo"], respostaCorreta:3 },
+  { numero:6, fase:1, pergunta:"Quantas e quais são as propriedades do som?", opcoes:["São 5: mi, sol, si, ré e fá.","São 4: duração, intensidade, timbre e altura.","São 4: melodia, harmonia, timbre e altura.","São 4: Melodia, Harmonia, Ritmo e Contraponto."], respostaCorreta:1 },
+  { numero:7, fase:1, pergunta:"O que é timbre?", opcoes:["é a propriedade do som ser fraco ou forte.","é a propriedade do som ser curto ou longo.","é a propriedade que permite reconhecer a origem do som.","é a propriedade do som ser grave, médio ou agudo."], respostaCorreta:2 },
+  { numero:8, fase:1, pergunta:"O que é Duração?", opcoes:["é a propriedade do som ser curto ou longo.","é a propriedade do som ser grave, médio ou agudo.","é a propriedade do som ser fraco ou forte.","é a propriedade que permite reconhecer a origem do som."], respostaCorreta:0 },
+  { numero:9, fase:1, pergunta:"O que é Intensidade?", opcoes:["é a propriedade do som ser grave, médio ou agudo.","é a propriedade que permite reconhecer a origem do som.","é a propriedade do som ser curto ou longo.","é a propriedade do som ser fraco ou forte."], respostaCorreta:3 },
+  { numero:10, fase:1, pergunta:"O que é melodia?", opcoes:["é a produção dos sons sucessivos","é a produção dos sons fortes","é a produção dos sons fraco","é a produção dos sons simultâneo"], respostaCorreta:0 },
+  { numero:11, fase:1, pergunta:"O que é harmonia?", opcoes:["é a produção dos sons fraco","é a produção dos sons diferente","é a produção dos sons iguais","é a produção dos sons simultâneo"], respostaCorreta:3 },
+  { numero:12, fase:1, pergunta:"O que ritmo?", opcoes:["é a vribração de sons reguralares","é a combinação de sons curtos, longos e silêncios","é a arte dos sons","é a combinação de sons curtos, fortes e fracos"], respostaCorreta:1 },
+  { numero:13, fase:1, pergunta:"O que são notas musicais?", opcoes:["são sinais que representam a frenquência na música","são sinais que representram o som na música","são sinais que representram ruidos dos instrumentos","são sinais que representam a vibraçao dos sons"], respostaCorreta:1 },
+  { numero:14, fase:1, pergunta:"Ao tocar uma nota numa flauta e a mesma nota em um violino, quais das propriedades do som mudou?", opcoes:["duração","timbre","altura","intensidade"], respostaCorreta:1 },
+  { numero:15, fase:1, pergunta:"Se dedilhar uma nota no violino e tocar a mesma nota passando o arco todo, qual das propriedades do som mudou?", opcoes:["duração","timbre","autura","intensidade"], respostaCorreta:0 },
+  { numero:16, fase:1, pergunta:"Timbre, duração, altura e intencidade é?", opcoes:["propriedade da parte do som","elementos da música","propriedade da música","propriedades do som"], respostaCorreta:3 },
+  { numero:17, fase:1, pergunta:"Qual desses instrumentos utiliza a CLAVE DE SOL no hinário?", opcoes:["violoncello","viola","violino"], respostaCorreta:2 },
+  { numero:18, fase:1, pergunta:"Quando o PENTAGRAMA não é suficiente para escrever todos os sons musicais, utilizamos?", opcoes:["Outra pauta superior ou inferior.","Outro pentagrama superior ou inferior.","Outro sistema de pautas.","Linhas e espaços suplementares superiores e inferiores."], respostaCorreta:3 },
+  { numero:19, fase:1, pergunta:"Ao conjunto de sinais que representam a escritamusical como PAUTAS, CLAVES, NOTAS etc., dá-se onome de?", opcoes:["Notação Figurativa","Notação Musical","Notação Instrumental","Notação de Arranjos"], respostaCorreta:1 },
+  { numero:20, fase:1, pergunta:"Como se chama esta clave?", opcoes:["clave de fá","clave de sol","clave de dó","clave de lá"], respostaCorreta:1 },
+  { numero:21, fase:1, pergunta:"Como se chama esta clave?", opcoes:["clave de fá","clave de mi","clave de dó","clave de sol"], respostaCorreta:0 },
+  { numero:22, fase:1, pergunta:"Como se chama esta clave?", opcoes:["clave de dó","clave de fá","clave de ré","clave de sol"], respostaCorreta:2 },
+  { numero:23, fase:1, pergunta:"No hinário são utilizadas apenas as CLAVES de?", opcoes:["Sol, Fá e Dó 2ª linha","Sol, Fá e Dó 4ª linha","Sol, Fá e Dó 1ª linha","Sol, Fá e Dó 3ª linha"], respostaCorreta:3 },
+  { numero:24, fase:1, pergunta:"A clave de DÓ é escrita na?", opcoes:["5ª linha","3ª linha","4ª linha","1º espaço"], respostaCorreta:1 },
+  { numero:25, fase:1, pergunta:"A clave de sol é escrita na?", opcoes:["terceira linha","segunda linha","primeira linha","quarta linha"], respostaCorreta:1 },
+  { numero:26, fase:1, pergunta:"O trombonista, no hinário, toca o trombone na clave de:", opcoes:["sol (2ª linha)","fá (3ª linha)","fá (4ª linha)","dó (3ª linha)"], respostaCorreta:2 },
+  { numero:27, fase:1, pergunta:"O que é utilizado para REPRESENTAR os sons através das figuras?", opcoes:["utiliza-se um conjunto de 6 linhas e 5 espaços","utiliza-se um conjunto de 4 linhas e 5 espaços","utiliza-se um conjunto de 5 linhas e 4 espaços","utiliza-se um conjunto de 5 linhas e 5 espaços"], respostaCorreta:2 },
+  { numero:28, fase:1, pergunta:"É sabido que existem 3 sinais de clave: sol, fá e dó que REPRESENTAM o total de?", opcoes:["5 claves","7 claves","4 claves","6 claves"], respostaCorreta:1 },
+  { numero:29, fase:1, pergunta:"No hinário o trompetista utiliza a clave de?", opcoes:["sol","fá","dó"], respostaCorreta:0 },
+  { numero:30, fase:1, pergunta:"A imagem a cima trata-se de um?", opcoes:["pentatônica ou pauta","pentagrama ou pauta","pentatônica ou pausa","pentagrama ou pausa"], respostaCorreta:1 },
+  { numero:31, fase:1, pergunta:"O que as notas musicais representam?", opcoes:["os sons graficamente","a média de velocidade","a intensidade dos sons graficamente","a articulação e andamento dossons graficamente"], respostaCorreta:0 },
+  { numero:32, fase:1, pergunta:"As notas musicais são:", opcoes:["4; dó, ré, mi e fá","5; dó, ré, mi, fá e sol","8; dó, ré, mi, fá, sol, lá, si e dó","7; dó, ré, mi, fá, sol, lá e si"], respostaCorreta:3 },
+  { numero:33, fase:1, pergunta:"O nome PENTAGRAMA vem do grego:", opcoes:["penta = linha; grama=cinco","penta = cinco; grama=kilo","penta = cinco; grama=linha","penta = seis; grama=linha"], respostaCorreta:2 },
+  { numero:34, fase:1, pergunta:"Como são contados as linhas e espaços do pentagrama?", opcoes:["de cima para baixo","de cima para o lado direito","de baixo para o lado esquerdo","de baixo para cima"], respostaCorreta:3 },
+  { numero:35, fase:1, pergunta:"As linhas e espaços suplementares são contados a partir da PAUTA, tanto para cima quanto para baixo. Por padrão qual seria o máximo a ser utilizado?", opcoes:["seis","sete","cinco","quatro"], respostaCorreta:2 },
+  { numero:36, fase:1, pergunta:"Quais são os três sinais de clave existentes?", opcoes:["sol, fá e mi","sol, fá e ré","lá, fá e dó","sol, fá e dó"], respostaCorreta:3 },
+  { numero:37, fase:1, pergunta:"Qual desses instrumentos o músico toca na CLAVE DE DÓ (3ª linha) no hinário?", opcoes:["viola","violino","violoncelo"], respostaCorreta:0 },
+  { numero:38, fase:1, pergunta:"Alguns países utilizam as 7 primeiras letras do alfabeto para a representação das notas. Seguindo a ordem da imagem as letras representam as notas?", opcoes:["dó, ré, mi, fá, sol, lá e si","lá, si, dó, ré, mi, fá e sol","si, dó, ré, mi, fá, sol e lá","sol, lá, si, dó, ré, mi, fá"], respostaCorreta:0 },
+  { numero:39, fase:1, pergunta:"A clave de fá é escrita na?", opcoes:["3ª linha","4ª linha","5ª linha","1ª linha"], respostaCorreta:1 },
+  { numero:40, fase:1, pergunta:"Complete: a _________é a produção ordenada de sons sucessivos. Exemplo: _______.", opcoes:["melodia, trompete","ritmo, piano","harmonia, trompete","harmonia, flauta"], respostaCorreta:0 },
+  { numero:41, fase:1, pergunta:"Qual alternativa abaixo não tem um ritmo constante?", opcoes:["palma","pisca-alerta do carro","metrônomo","relógio"], respostaCorreta:0 },
+  { numero:42, fase:1, pergunta:"Qual das alternativas abaixo faz parte da propriedade do som “altura”?", opcoes:["grave, medio, agudo","alto, médio, baixo","pianissímo, piano, extra forte","grave, forte, agudo"], respostaCorreta:0 },
+  { numero:43, fase:1, pergunta:"De acordo com a teoria do MSA nós temos:", opcoes:["7 notas musicais","6 notas musicais","8 notas musicais","5 notas musicais"], respostaCorreta:0 },
+  { numero:44, fase:1, pergunta:"O NOME e a ALTURA das figuras musicais no PENTAGRAMA são determinados pela?", opcoes:["nota","pausa","pauta","clave"], respostaCorreta:3 },
+  { numero:45, fase:1, pergunta:"Qual desses instrumentos o músico toca na CLAVE DE FÁ (4ª linha) no hinário?", opcoes:["viola","violoncello","violino"], respostaCorreta:1 },
+  { numero:46, fase:1, pergunta:"No hinário, cantar ou tocar separadamente, as vozes do soprano, contralto, tenor ou baixo caracterizam:", opcoes:["melodia","ritmo","harmonia","altura"], respostaCorreta:2 },
+  { numero:47, fase:1, pergunta:"Assinale a alternativa correta.", opcoes:["“A buzina do trem produz um som longo”. Logo, nos referimos à Intensidade","Altura é a propriedade do som ser forte ou fraco.","Timbre é a propriedade que permite reconhecer se o som é grave, médio ou agudo","A Duração é a sustentação do som, podendo ser curto ou longo"], respostaCorreta:3 }
+];
+
+/* ============================================================
+   ESTADO
+   ============================================================ */
+const clients = new Map();          // peerId -> {id,conn,name,answers:Map(idx->{idx})}
+let peer=null, hostId=null;
+let questions = [];                 // cópia do banco com campos q/options/correct
+let phase = 'lobby';                // lobby | running | revealing | done
+let current = null;                 // {idx, correct, seen:Set, startTime}
+let scores = new Map();
+let qIndex = 0;
+
+/* ---------- rede ---------- */
+function makeId(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return 'quiz-'+s;}
+function setStatus(t,bad){const e=$('#status');e.textContent=t;e.className=bad?'status bad':'status';}
+function send(conn,msg){try{if(conn&&conn.open)conn.send(msg);}catch(e){}}
+
+function initPeer(){
+  hostId=makeId();
+  peer=new Peer(hostId,{debug:1});
+  peer.on('open',()=>{setStatus('Pronto — alunos podem entrar');updateQR();});
+  peer.on('connection',onConnection);
+  peer.on('disconnected',()=>{setStatus('Reconectando…',true);setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect();}catch(e){}},1500);});
+  peer.on('error',(err)=>{console.warn(err);
+    if(err.type==='unavailable-id'){peer.destroy();initPeer();return;}
+    if(err.type==='peer-unavailable')return;
+    setStatus('Erro de rede: '+err.type,true);
+  });
+}
+function onConnection(conn){
+  conn.on('open',()=>{
+    clients.set(conn.peer,{id:conn.peer,conn,name:'Aluno',answers:new Map()});
+    send(conn,{type:'welcome'});
+    renderPlayers();
+    updateResponded();
+  });
+  conn.on('data',(m)=>onData(conn,m));
+  conn.on('close',()=>{clients.delete(conn.peer);renderPlayers();updateResponded();});
+  conn.on('error',(e)=>console.warn(e));
+}
+function onData(conn,m){
+  if(!m||typeof m!=='object')return;
+  const c=clients.get(conn.peer); if(!c)return;
+  switch(m.type){
+    case 'hello':
+      c.name=String(m.name||'Aluno').slice(0,24);
+      renderPlayers();break;
+    case 'answer':{
+      if(!current)return;
+      if(current.seen.has(c.id))return;
+      const q=questions[current.idx]; if(!q)return;
+      const idx=Number(m.idx);
+      if(!Number.isInteger(idx)||idx<0||idx>=q.opcoes.length)return;
+      current.seen.add(c.id);
+      c.answers.set(current.idx,{idx,numero:q.numero});
+      if(phase==='running'||phase==='revealing')renderOpts();
+      updateResponded();
+      break;
+    }
+  }
+}
+
+/* ---------- QR ---------- */
+function defaultClientUrl(){try{return new URL('quizaluno.html',location.href).href;}catch(e){return 'quizaluno.html';}}
+function joinUrl(){
+  const base=$('#clientUrl').value.trim()||defaultClientUrl();
+  try{const u=new URL(base,location.href);u.searchParams.set('host',hostId);return u.href;}
+  catch(e){return base+(base.includes('?')?'&':'?')+'host='+encodeURIComponent(hostId);}
+}
+function updateQR(){
+  if(!hostId||!peer||!peer.open)return;
+  const url=joinUrl(),el=$('#qr');el.innerHTML='';
+  new QRCode(el,{text:url,width:240,height:240,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+  $('#joinLink').href=url;$('#joinLink').textContent=url;$('#hostCode').textContent=hostId;
+}
+
+/* ---------- geração de perguntas ---------- */
+function carregarPerguntas(){
+  questions = BANCO_PERGUNTAS.map(p=>({
+    numero: p.numero,
+    q: p.pergunta,
+    opcoes: p.opcoes.slice(),
+    correct: p.respostaCorreta
+  }));
+  $('#totalRoundsLabel').textContent = String(questions.length);
+}
+
+/* ---------- contador de respostas ---------- */
+function updateResponded(){
+  const box = $('#respondedBox');
+  if(!box) return;
+  const total = clients.size;
+  const responded = current ? current.seen.size : 0;
+  $('#respondedCount').textContent = `${responded} / ${total}`;
+  const full = total > 0 && responded >= total;
+  box.classList.toggle('full', full);
+}
+
+/* ---------- fluxo ---------- */
+function computeScores(){
+  scores.clear();
+  for(const c of clients.values()){
+    let correct=0,total=0;
+    for(let i=0;i<questions.length;i++){
+      const a=c.answers.get(i);
+      if(!a)continue;
+      total++;
+      if(a.idx===questions[i].correct)correct++;
+    }
+    scores.set(c.id,{correct,total});
+  }
+}
+
+function startQuiz(){
+  if(!(phase==='lobby'||phase==='done'))return;
+  for(const c of clients.values()) c.answers.clear();
+  carregarPerguntas();
+  computeScores();
+  qIndex=0;
+  $('#rankCard').hidden=true;
+  phase='running';
+  updateButtons();
+  askCurrent();
+}
+
+function askCurrent(){
+  if(qIndex>=questions.length){finishQuiz();return;}
+  const q=questions[qIndex];
+  current={
+    idx:qIndex, correct:q.correct, seen:new Set(),
+    startTime:performance.now(),
+  };
+  for(const c of clients.values()){
+    send(c.conn,{
+      type:'question',
+      round:qIndex,
+      index:qIndex,
+      total:questions.length,
+      options:q.opcoes.slice(),
+      durationMs:600000,
+      qText:q.q
+    });
+  }
+  renderQuestion(q);
+  updateResponded();
+  $('#currentRoundLabel').textContent = `${qIndex+1}/${questions.length}`;
+}
+
+function renderQuestion(q){
+  $('#qText').textContent=`${qIndex+1}/${questions.length} · ${q.q}`;
+  $('#roundNo').textContent=`· ${qIndex+1}/${questions.length}`;
+  renderOpts();
+  $('#startBtn').disabled=true;
+  updateButtons();
+}
+function renderOpts(){
+  const q=questions[current.idx];
+  const counts=new Array(q.opcoes.length).fill(0);
+  for(const c of clients.values()){
+    const a=c.answers.get(current.idx);
+    if(a&&a.idx>=0&&a.idx<counts.length)counts[a.idx]++;
+  }
+  const total=counts.reduce((s,x)=>s+x,0)||1;
+  $('#qMeta').textContent = phase==='revealing' ? 'gabarito revelado' : 'recebendo respostas';
+  $('#opts').innerHTML=q.opcoes.map((o,i)=>{
+    const pct=Math.round(100*counts[i]/total);
+    const cls=phase==='revealing'?(i===q.correct?' correct':' distractor'):'';
+    return `<div class="opt${cls}"><b>${String.fromCharCode(65+i)}</b><div>${esc(o)}</div>
+      <div class="count">${counts[i]} (${pct}%)</div></div>`;
+  }).join('');
+  updateResponded();
+}
+
+function reveal(){
+  if(phase!=='running'||!current)return;
+  phase='revealing';
+  computeScores();
+  renderPlayers();
+  const q=questions[current.idx];
+  for(const c of clients.values()){
+    send(c.conn,{type:'reveal',round:current.idx,correct:q.correct});
+  }
+  renderOpts();
+  updateResponded();
+  $('#nextBtn').textContent=(qIndex+1>=questions.length)?'Ver classificação':'Próxima pergunta';
+  updateButtons();
+}
+
+function reopenAnswers(){
+  if(!current)return;
+  if(phase!=='running'&&phase!=='revealing')return;
+  const q=questions[current.idx]; if(!q)return;
+  for(const c of clients.values()) c.answers.delete(current.idx);
+  computeScores(); renderPlayers();
+  phase='running';
+  askCurrent();
+  updateButtons();
+}
+
+function advance(){
+  if(!current)return;
+  if(phase!=='revealing' && phase!=='running')return;
+  if(phase==='running') reveal();
+  qIndex++;
+  if(qIndex>=questions.length){finishQuiz();return;}
+  phase='running';
+  askCurrent();
+}
+
+function finishQuiz(){
+  phase='done';
+  computeScores();
+  const ranking=buildRanking();
+  const head='<tr><th>#</th><th>Aluno</th><th>Acertos</th><th>Nota</th></tr>';
+  const body=ranking.map(r=>`<tr><td>${r.rank}</td><td>${esc(r.name)}</td>
+    <td>${r.correct}/${r.total}</td><td class="score">${fmt(r.score,1)}</td></tr>`).join('');
+  const sem=clients.size>ranking.length
+    ? `<tr><td colspan="4" style="text-align:left;color:var(--muted)">Sem respostas: ${
+        [...clients.values()].filter(c=>!ranking.find(r=>r.id===c.id)).map(c=>esc(c.name)).join(', ')
+      }</td></tr>` : '';
+  $('#rankTable').innerHTML=head+body+sem;
+  $('#rankRound').textContent=`${questions.length} perguntas · ${ranking.length} aluno(s)`;
+  $('#rankCard').hidden=false;
+  for(const c of clients.values()){
+    const r=ranking.find(x=>x.id===c.id);
+    if(r)send(c.conn,{type:'final',score:r.score,correct:r.correct,total:r.total,rank:r.rank,of:ranking.length});
+  }
+  updateButtons();
+}
+function buildRanking(){
+  computeScores();
+  const rows=[];
+  for(const c of clients.values()){
+    const s=scores.get(c.id);
+    if(!s||s.total===0)continue;
+    rows.push({
+      id:c.id,name:c.name,correct:s.correct,total:s.total,
+      score:100*s.correct/Math.max(1,s.total),
+    });
+  }
+  rows.sort((a,b)=>b.score-a.score);
+  rows.forEach((r,i)=>r.rank=i+1);
+  return rows;
+}
+
+/* ---------- UI ---------- */
+function renderPlayers(){
+  const list=[...clients.values()];
+  $('#count').textContent=list.length?`(${list.length})`:'';
+  const ul=$('#players');
+  if(!list.length){ul.innerHTML='<li style="color:var(--muted);text-align:center;padding:24px 0">Aguardando alunos…</li>';}
+  else{
+    ul.innerHTML=list.map(c=>{
+      const s=scores.get(c.id)||{correct:0};
+      return `<li><b>${esc(c.name)}</b><span class="pill ok">${s.correct} acerto(s)</span></li>`;
+    }).join('');
+  }
+  updateButtons();
+}
+function updateButtons(){
+  const list=[...clients.values()];
+  const idle = phase==='lobby' || phase==='done';
+  const inRound = (phase==='running' || phase==='revealing');
+
+  $('#startBtn').disabled = !idle || list.length===0;
+  $('#startBtn').textContent = phase==='done' ? 'Jogar de novo' : 'Iniciar quiz';
+  $('#endBtn').hidden = idle;
+
+  $('#nextBtn').hidden = !inRound;
+  $('#revealBtn').hidden = !inRound || phase==='revealing';
+  $('#reopenBtn').hidden = !inRound;
+
+  $('#nextBtn').disabled = false;
+  $('#revealBtn').disabled = false;
+  $('#reopenBtn').disabled = false;
+
+  if(phase==='lobby' && current){
+    $('#qText').textContent='—';
+    $('#qMeta').textContent='Aguardando início';
+    $('#opts').innerHTML='';
+    updateResponded();
+  }
+}
+
+/* ---------- init ---------- */
+$('#clientUrl').value=defaultClientUrl();
+$('#fileWarn').hidden=location.protocol!=='file:';
+$('#startBtn').onclick=startQuiz;
+$('#nextBtn').onclick=advance;
+$('#revealBtn').onclick=reveal;
+$('#reopenBtn').onclick=reopenAnswers;
+$('#endBtn').onclick=finishQuiz;
+$('#resetBtn').onclick=()=>{
+  phase='lobby';current=null;qIndex=0;
+  for(const c of clients.values()) c.answers.clear();
+  computeScores();renderPlayers();
+  $('#rankCard').hidden=true;
+  updateButtons();
+  $('#qText').textContent='—';$('#qMeta').textContent='Aguardando início';$('#opts').innerHTML='';
+  $('#currentRoundLabel').textContent='—';
+  updateResponded();
+};
+$('#clientUrl').addEventListener('change',updateQR);
+window.addEventListener('beforeunload',()=>{try{peer&&peer.destroy();}catch(e){}});
+
+carregarPerguntas();
+
+if(typeof Peer==='undefined')setStatus('PeerJS não carregou — verifique a internet',true);
+else initPeer();
+</script>
+</body>
+</html>
