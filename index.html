@@ -94,12 +94,12 @@
   <section class="card wide">
     <h2>Configuração da rodada</h2>
     <p class="hint">
-      Questionário de <b>Teoria Musical</b> (47 perguntas). A cada rodada o sistema mostra <b>uma pergunta</b>
+      Questionário de <b>Teoria Musical</b> (51 perguntas). A cada rodada o sistema mostra <b>uma pergunta</b>
       e os alunos escolhem uma alternativa. A resposta só é enviada após o aluno clicar em <b>Confirmar</b>.
       O professor revela o gabarito quando quiser.
     </p>
     <p class="hint">
-      Total de perguntas: <b id="totalRoundsLabel">47</b> &nbsp;·&nbsp;
+      Total de perguntas: <b id="totalRoundsLabel">51</b> &nbsp;·&nbsp;
       Pergunta atual: <b id="currentRoundLabel">—</b>
     </p>
     <div class="buttons">
@@ -112,6 +112,14 @@
     <h2>Rodada <span id="roundNo"></span></h2>
     <div class="qbox" id="qText">—</div>
     <div class="qmeta" id="qMeta">Aguardando início</div>
+
+    <!-- 🔽 NOVO: botão de ouvir exemplo (aparece só nas perguntas com som) -->
+    <div id="demoRow" class="buttons" hidden>
+      <button id="demoBtn">🔊 Ouvir exemplo</button>
+      <span class="hint" id="demoHint" style="align-self:center"></span>
+    </div>
+    <!-- 🔼 fim -->
+
     <div class="opts" id="opts"></div>
 
     <div id="respondedBox" class="responded">
@@ -142,10 +150,9 @@ const esc = (s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt = (v,d=0)=>(v==null||!isFinite(v))?'—':v.toFixed(d);
 
 /* ============================================================
-   VETOR DE PERGUNTAS (47 perguntas de Teoria Musical)
+   BANCO DE PERGUNTAS (50 originais + 4 com áudio)
    ============================================================ */
 const BANCO_PERGUNTAS = [
-  //1.1 - Musica e Som
   { numero:1, fase:1, pergunta:"O que é música?", opcoes:["é a arte do silêncio.","é a arte de expressar sentimentimentos.","Não sei.","é a arte dos ruídos."], respostaCorreta:1 },
   { numero:2, fase:1, pergunta:"O que é som?", opcoes:["é tudo o que ouvimos.","é tudo o que vemos.","é tudo o que produz sons naturais.","é tudo o que sentimos."], respostaCorreta:0 },
   { numero:3, fase:1, pergunta:"Qual familia ou naipes de instrumentos nao <B>sao</B> aceitos na CCB?", opcoes:["Cordas.","Percursao.","Madeiras.","Metais."], respostaCorreta:1 },
@@ -195,17 +202,35 @@ const BANCO_PERGUNTAS = [
   { numero:47, fase:1, pergunta:"O NOME e a ALTURA das figuras musicais no PENTAGRAMA são determinados pela?", opcoes:["nota","pausa","pauta","clave"], respostaCorreta:3 },
   { numero:48, fase:1, pergunta:"Qual desses instrumentos o músico toca na CLAVE DE FÁ (4ª linha) no hinário?", opcoes:["viola","violoncello","violino"], respostaCorreta:1 },
   { numero:49, fase:1, pergunta:"No hinário, cantar ou tocar separadamente, as vozes do soprano, contralto, tenor ou baixo caracterizam:", opcoes:["melodia","ritmo","harmonia","altura"], respostaCorreta:2 },
-  { numero:50, fase:1, pergunta:"Assinale a alternativa correta.", opcoes:["“A buzina do trem produz um som longo”. Logo, nos referimos à Intensidade","Altura é a propriedade do som ser forte ou fraco.","Timbre é a propriedade que permite reconhecer se o som é grave, médio ou agudo","A Duração é a sustentação do som, podendo ser curto ou longo"], respostaCorreta:3 }
+  { numero:50, fase:1, pergunta:"Assinale a alternativa correta.", opcoes:["“A buzina do trem produz um som longo”. Logo, nos referimos à Intensidade","Altura é a propriedade do som ser forte ou fraco.","Timbre é a propriedade que permite reconhecer se o som é grave, médio ou agudo","A Duração é a sustentação do som, podendo ser curto ou longo"], respostaCorreta:3 },
+
+  /* ===== Perguntas com exemplo sonoro (51–54) ===== */
+  { numero:51, fase:1, demo:'duracao',
+    pergunta:"Ouça os sons a seguir e identifique a propriedade do som (som curto e depois o mesmo som bastante longo).",
+    opcoes:["Intensidade","Altura","Duração","Timbre"],
+    respostaCorreta:2 },
+  { numero:52, fase:1, demo:'intensidade',
+    pergunta:"Ouça os sons a seguir e identifique a propriedade do som (som bem fraco e depois o mesmo som bem forte).",
+    opcoes:["Intensidade","Altura","Duração","Timbre"],
+    respostaCorreta:0 },
+  { numero:53, fase:1, demo:'altura',
+    pergunta:"Ouça os sons a seguir e identifique a propriedade do som (som bem grave e depois o mesmo som bem agudo).",
+    opcoes:["Intensidade","Altura","Duração","Timbre"],
+    respostaCorreta:1 },
+  { numero:54, fase:1, demo:'timbre',
+    pergunta:"Ouça os sons a seguir e identifique a propriedade do som (som de violino e depois som de saxofone).",
+    opcoes:["Intensidade","Altura","Duração","Timbre"],
+    respostaCorreta:3 }
 ];
 
 /* ============================================================
    ESTADO
    ============================================================ */
-const clients = new Map();          // peerId -> {id,conn,name,answers:Map(idx->{idx})}
+const clients = new Map();
 let peer=null, hostId=null;
-let questions = [];                 // cópia do banco com campos q/options/correct
-let phase = 'lobby';                // lobby | running | revealing | done
-let current = null;                 // {idx, correct, seen:Set, startTime}
+let questions = [];
+let phase = 'lobby';
+let current = null;
 let scores = new Map();
 let qIndex = 0;
 
@@ -213,6 +238,82 @@ let qIndex = 0;
 function makeId(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return 'quiz-'+s;}
 function setStatus(t,bad){const e=$('#status');e.textContent=t;e.className=bad?'status bad':'status';}
 function send(conn,msg){try{if(conn&&conn.open)conn.send(msg);}catch(e){}}
+
+/* ---- COMANDO DE SOM ---- */
+function broadcastSound(sound){
+  for(const c of clients.values()) send(c.conn, {type:'sound', sound});
+}
+
+/* ============================================================
+   ÁUDIO no HOST — toca local + replica aos alunos
+   ============================================================ */
+let actx = null;
+function initAudio(){
+  if(actx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  actx = new AC();
+  if(actx.state === 'suspended') actx.resume();
+}
+document.addEventListener('pointerdown', initAudio, { once:true });
+
+function beep({freq=880, dur=0.15, type='sine', vol=0.25, when=0, slideTo=null}={}){
+  if(!actx) return;
+  const t0 = actx.currentTime + when;
+  const osc = actx.createOscillator();
+  const gain = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if(slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(actx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.02);
+}
+
+function noiseBurst({dur=0.4, vol=0.15, when=0}={}){
+  if(!actx) return;
+  const t0 = actx.currentTime + when;
+  const len = Math.floor(actx.sampleRate * dur);
+  const buf = actx.createBuffer(1, len, actx.sampleRate);
+  const data = buf.getChannelData(0);
+  for(let i=0;i<len;i++) data[i] = (Math.random()*2-1) * (1 - i/len);
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const bp = actx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1200; bp.Q.value=2;
+  const gain = actx.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(bp).connect(gain).connect(actx.destination);
+  src.start(t0); src.stop(t0 + dur + 0.02);
+}
+
+const DEMO = {
+  duracao(){
+    beep({freq:660, dur:0.20, type:'sine', vol:0.25, when:0});
+    beep({freq:660, dur:2.50, type:'sine', vol:0.25, when:1.0});
+  },
+  intensidade(){
+    beep({freq:660, dur:1.2, type:'sine', vol:0.04, when:0});
+    beep({freq:660, dur:1.2, type:'sine', vol:0.45, when:1.6});
+  },
+  altura(){
+    beep({freq:220, dur:1.2, type:'sine', vol:0.30, when:0});
+    beep({freq:1320, dur:1.2, type:'sine', vol:0.30, when:1.6});
+  },
+  timbre(){
+    beep({freq:660, dur:1.2, type:'sawtooth', vol:0.18, when:0});
+    noiseBurst({dur:1.2, vol:0.30, when:1.6});
+  }
+};
+
+function playDemo(name){
+  initAudio();
+  if(DEMO[name]) DEMO[name]();
+  broadcastSound('demo:' + name);
+}
 
 function initPeer(){
   hostId=makeId();
@@ -273,18 +374,19 @@ function updateQR(){
   $('#joinLink').href=url;$('#joinLink').textContent=url;$('#hostCode').textContent=hostId;
 }
 
-/* ---------- geração de perguntas ---------- */
+/* ---------- perguntas ---------- */
 function carregarPerguntas(){
   questions = BANCO_PERGUNTAS.map(p=>({
     numero: p.numero,
     q: p.pergunta,
     opcoes: p.opcoes.slice(),
-    correct: p.respostaCorreta
+    correct: p.respostaCorreta,
+    demo: p.demo || null
   }));
   $('#totalRoundsLabel').textContent = String(questions.length);
 }
 
-/* ---------- contador de respostas ---------- */
+/* ---------- contador ---------- */
 function updateResponded(){
   const box = $('#respondedBox');
   if(!box) return;
@@ -340,6 +442,7 @@ function askCurrent(){
       qText:q.q
     });
   }
+  broadcastSound('newQuestion');
   renderQuestion(q);
   updateResponded();
   $('#currentRoundLabel').textContent = `${qIndex+1}/${questions.length}`;
@@ -350,6 +453,16 @@ function renderQuestion(q){
   $('#roundNo').textContent=`· ${qIndex+1}/${questions.length}`;
   renderOpts();
   $('#startBtn').disabled=true;
+
+  const row = $('#demoRow');
+  if(q.demo){
+    row.hidden = false;
+    $('#demoHint').textContent = 'Toque quando quiser (host e alunos ouvem)';
+  } else {
+    row.hidden = true;
+    $('#demoHint').textContent = '';
+  }
+
   updateButtons();
 }
 function renderOpts(){
@@ -424,6 +537,7 @@ function finishQuiz(){
     const r=ranking.find(x=>x.id===c.id);
     if(r)send(c.conn,{type:'final',score:r.score,correct:r.correct,total:r.total,rank:r.rank,of:ranking.length});
   }
+  broadcastSound('finish');
   updateButtons();
 }
 function buildRanking(){
@@ -473,6 +587,8 @@ function updateButtons(){
   $('#revealBtn').disabled = false;
   $('#reopenBtn').disabled = false;
 
+  if(idle){ $('#demoRow').hidden = true; }
+
   if(phase==='lobby' && current){
     $('#qText').textContent='—';
     $('#qMeta').textContent='Aguardando início';
@@ -489,6 +605,11 @@ $('#nextBtn').onclick=advance;
 $('#revealBtn').onclick=reveal;
 $('#reopenBtn').onclick=reopenAnswers;
 $('#endBtn').onclick=finishQuiz;
+$('#demoBtn').onclick=()=>{
+  if(!current) return;
+  const q = questions[current.idx];
+  if(q.demo) playDemo(q.demo);
+};
 $('#resetBtn').onclick=()=>{
   phase='lobby';current=null;qIndex=0;
   for(const c of clients.values()) c.answers.clear();
@@ -497,6 +618,7 @@ $('#resetBtn').onclick=()=>{
   updateButtons();
   $('#qText').textContent='—';$('#qMeta').textContent='Aguardando início';$('#opts').innerHTML='';
   $('#currentRoundLabel').textContent='—';
+  $('#demoRow').hidden=true;
   updateResponded();
 };
 $('#clientUrl').addEventListener('change',updateQR);

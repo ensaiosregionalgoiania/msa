@@ -151,9 +151,67 @@ const params = new URLSearchParams(location.search);
 let peer=null, conn=null, myName='';
 let round=null;
 let connectTimer=null;
-let selectedIdx=null;        // alternativa atualmente selecionada (ainda não confirmada)
-let confirmedIdx=null;       // alternativa confirmada nesta pergunta
+let selectedIdx=null;
+let confirmedIdx=null;
 let barRAF=0;
+
+/* ============================================================
+   ÁUDIO — Web Audio API
+   ============================================================ */
+let actx = null;
+function initAudio(){
+  if(actx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  actx = new AC();
+  if(actx.state === 'suspended') actx.resume();
+}
+document.addEventListener('pointerdown', initAudio, { once:true });
+
+function beep({freq=880, dur=0.15, type='sine', vol=0.25, when=0, slideTo=null}={}){
+  if(!actx) return;
+  const t0 = actx.currentTime + when;
+  const osc = actx.createOscillator();
+  const gain = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if(slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(actx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.02);
+}
+
+function noiseBurst({dur=0.4, vol=0.15, when=0}={}){
+  if(!actx) return;
+  const t0 = actx.currentTime + when;
+  const len = Math.floor(actx.sampleRate * dur);
+  const buf = actx.createBuffer(1, len, actx.sampleRate);
+  const data = buf.getChannelData(0);
+  for(let i=0;i<len;i++) data[i] = (Math.random()*2-1) * (1 - i/len);
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const bp = actx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1200; bp.Q.value=2;
+  const gain = actx.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(bp).connect(gain).connect(actx.destination);
+  src.start(t0); src.stop(t0 + dur + 0.02);
+}
+
+const SFX = {
+  newQuestion(){ beep({freq:660,dur:.12,type:'triangle'}); beep({freq:880,dur:.14,type:'triangle',when:.12}); },
+  sent(){        beep({freq:520,dur:.08,vol:.18}); },
+  correct(){     beep({freq:660,dur:.12}); beep({freq:880,dur:.12,when:.12}); beep({freq:1320,dur:.18,when:.24}); },
+  wrong(){       beep({freq:220,dur:.18,type:'sawtooth',vol:.22}); beep({freq:160,dur:.28,type:'sawtooth',vol:.22,when:.16}); },
+  finish(){      [523,659,784,1046].forEach((f,i)=>beep({freq:f,dur:.18,when:i*.14})); },
+  demo_duracao(){       beep({freq:660,dur:.20,type:'sine',vol:.25,when:0}); beep({freq:660,dur:2.50,type:'sine',vol:.25,when:1.0}); },
+  demo_intensidade(){   beep({freq:660,dur:1.2,type:'sine',vol:.04,when:0});  beep({freq:660,dur:1.2,type:'sine',vol:.45,when:1.6}); },
+  demo_altura(){        beep({freq:220,dur:1.2,type:'sine',vol:.30,when:0});  beep({freq:1320,dur:1.2,type:'sine',vol:.30,when:1.6}); },
+  demo_timbre(){        beep({freq:660,dur:1.2,type:'sawtooth',vol:.18,when:0}); noiseBurst({dur:1.2,vol:.30,when:1.6}); }
+};
 
 /* Histórico de respostas do aluno (persistido) */
 const HISTORY_KEY='quizsync-history-v1';
@@ -179,6 +237,7 @@ function join(){
   const host = $('#host').value.trim();
   if(!host){setJoinMsg('Digite o código do professor.',true);return;}
   if(typeof Peer==='undefined'){setJoinMsg('PeerJS não carregou — verifique a internet.',true);return;}
+  initAudio();
   $('#joinBtn').disabled=true;
   setJoinMsg('Conectando…');
   show('join');
@@ -223,8 +282,20 @@ function onData(m){
   if(!m||typeof m!=='object')return;
   switch(m.type){
     case 'question': onQuestion(m); break;
-    case 'reveal': onReveal(m); break;
-    case 'final': onFinal(m); break;
+    case 'reveal':   onReveal(m);   break;
+    case 'final':    onFinal(m);    break;
+    case 'sound':    onSound(m);    break;
+  }
+}
+
+function onSound(m){
+  initAudio();
+  const s = m.sound;
+  if(s === 'newQuestion') return SFX.newQuestion();
+  if(s === 'finish')      return SFX.finish();
+  if(s && s.indexOf('demo:') === 0){
+    const key = 'demo_' + s.slice(5);
+    if(SFX[key]) SFX[key]();
   }
 }
 
@@ -281,6 +352,7 @@ function selecionar(idx){
 function confirmar(){
   if(!round||round.answered)return;
   if(selectedIdx==null)return;
+  initAudio();
   round.answered=true;
   confirmedIdx=selectedIdx;
 
@@ -293,11 +365,11 @@ function confirmar(){
   $('#confirmBtn').textContent='Resposta enviada';
   $('#cancelBtn').hidden=true;
 
-  // guarda no histórico local
   const qText = $('#question').textContent;
   recordAnswer(round.index, confirmedIdx, qText);
 
   send({type:'answer',round:round.round,idx:confirmedIdx});
+  SFX.sent();
   if(navigator.vibrate){try{navigator.vibrate(30);}catch(e){}}
   showFeedback('Resposta enviada!','info',1200);
 }
@@ -312,9 +384,15 @@ function onReveal(m){
     if(i===m.correct)b.classList.add('correct');
     else if(confirmedIdx!=null && i===confirmedIdx)b.classList.add('wrong');
   });
-  if(confirmedIdx==null) showFeedback('Não respondeu','warm',2500);
-  else if(confirmedIdx===m.correct) showFeedback('Acertou!','ok',2500);
-  else showFeedback('Errou','bad',2500);
+  if(confirmedIdx==null){
+    showFeedback('Não respondeu','warm',2500);
+  } else if(confirmedIdx===m.correct){
+    showFeedback('Acertou!','ok',2500);
+    SFX.correct();
+  } else {
+    showFeedback('Errou','bad',2500);
+    SFX.wrong();
+  }
 }
 function showFeedback(text,kind,ms){
   document.querySelectorAll('.feedback').forEach(f=>f.remove());
