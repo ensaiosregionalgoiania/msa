@@ -168,7 +168,7 @@ function initAudio(){
 }
 document.addEventListener('pointerdown', initAudio, { once:true });
 
-function beep({freq=880, dur=0.15, type='sine', vol=0.25, when=0, slideTo=null}={}){
+function beep({freq=880, dur=0.15, type='sine', vol=0.25, when=0, slideTo=null, sustain=false}={}){
   if(!actx) return;
   const t0 = actx.currentTime + when;
   const osc = actx.createOscillator();
@@ -178,7 +178,12 @@ function beep({freq=880, dur=0.15, type='sine', vol=0.25, when=0, slideTo=null}=
   if(slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
   gain.gain.setValueAtTime(0.0001, t0);
   gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  if(sustain){
+    gain.gain.setValueAtTime(vol, t0 + Math.max(0.03, dur - 0.03));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  } else {
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  }
   osc.connect(gain).connect(actx.destination);
   osc.start(t0);
   osc.stop(t0 + dur + 0.02);
@@ -207,13 +212,57 @@ const SFX = {
   correct(){     beep({freq:660,dur:.12}); beep({freq:880,dur:.12,when:.12}); beep({freq:1320,dur:.18,when:.24}); },
   wrong(){       beep({freq:220,dur:.18,type:'sawtooth',vol:.22}); beep({freq:160,dur:.28,type:'sawtooth',vol:.22,when:.16}); },
   finish(){      [523,659,784,1046].forEach((f,i)=>beep({freq:f,dur:.18,when:i*.14})); },
-  demo_duracao(){       beep({freq:660,dur:.20,type:'sine',vol:.25,when:0}); beep({freq:660,dur:2.50,type:'sine',vol:.25,when:1.0}); },
-  demo_intensidade(){   beep({freq:660,dur:1.2,type:'sine',vol:.04,when:0});  beep({freq:660,dur:1.2,type:'sine',vol:.45,when:1.6}); },
-  demo_altura(){        beep({freq:220,dur:1.2,type:'sine',vol:.30,when:0});  beep({freq:1320,dur:1.2,type:'sine',vol:.30,when:1.6}); },
-  demo_timbre(){        beep({freq:660,dur:1.2,type:'sawtooth',vol:.18,when:0}); noiseBurst({dur:1.2,vol:.30,when:1.6}); }
+
+  demo_duracao(){
+    beep({freq:660, dur:0.20, type:'sine', vol:0.30, when:0,   sustain:true});
+    beep({freq:660, dur:2.50, type:'sine', vol:0.30, when:1.0, sustain:true});
+  },
+  demo_intensidade(){
+    beep({freq:660, dur:1.2, type:'sine', vol:0.04, when:0,   sustain:true});
+    beep({freq:660, dur:1.2, type:'sine', vol:0.45, when:1.6, sustain:true});
+  },
+  demo_altura(){
+    beep({freq:330, dur:1.2, type:'sine', vol:0.30, when:0,   sustain:true});
+    beep({freq:660, dur:1.2, type:'sine', vol:0.30, when:1.6, sustain:true});
+  },
+  demo_timbre(){
+    // violino: dente-de-serra filtrado (áspero)
+    const t0 = actx.currentTime;
+    const o1 = actx.createOscillator();
+    const g1 = actx.createGain();
+    const lp = actx.createBiquadFilter();
+    lp.type='lowpass'; lp.frequency.value=2400; lp.Q.value=4;
+    o1.type='sawtooth'; o1.frequency.setValueAtTime(660, t0);
+    g1.gain.setValueAtTime(0.0001, t0);
+    g1.gain.exponentialRampToValueAtTime(0.20, t0+0.02);
+    g1.gain.setValueAtTime(0.20, t0+1.18);
+    g1.gain.exponentialRampToValueAtTime(0.0001, t0+1.20);
+    o1.connect(lp).connect(g1).connect(actx.destination);
+    o1.start(t0); o1.stop(t0+1.22);
+
+    // flauta: senoide + vibrato leve + sopro discreto
+    const t1 = t0 + 1.6;
+    const o2 = actx.createOscillator();
+    const lfo = actx.createOscillator();
+    const lfoGain = actx.createGain();
+    const g2 = actx.createGain();
+    o2.type='sine'; o2.frequency.setValueAtTime(880, t1);
+    lfo.type='sine'; lfo.frequency.setValueAtTime(5.5, t1);
+    lfoGain.gain.setValueAtTime(6, t1);
+    lfo.connect(lfoGain).connect(o2.frequency);
+    g2.gain.setValueAtTime(0.0001, t1);
+    g2.gain.exponentialRampToValueAtTime(0.28, t1+0.03);
+    g2.gain.setValueAtTime(0.28, t1+1.17);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t1+1.20);
+    o2.connect(g2).connect(actx.destination);
+    o2.start(t1); o2.stop(t1+1.22);
+    lfo.start(t1); lfo.stop(t1+1.22);
+
+    noiseBurst({dur:1.2, vol:0.05, when:1.6});
+  }
 };
 
-/* Histórico de respostas do aluno (persistido) */
+/* Histórico */
 const HISTORY_KEY='quizsync-history-v1';
 function loadHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||'{}');}catch(e){return {};}}
 function saveHistory(h){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(h));}catch(e){}}
