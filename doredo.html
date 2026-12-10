@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notas</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #fff;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .grade {
+            display: grid;
+            grid-template-columns: repeat(15, auto);
+            row-gap: 20px;
+            font-size: 1.6rem;
+            align-items: center;
+        }
+
+        .grade span {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #000;
+            font-weight: 700;
+            line-height: 1;
+            padding: 0;
+            margin: 0;
+            white-space: nowrap;
+            letter-spacing: -1px;
+        }
+
+        .grade a {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            width: 1.6rem;
+            height: 1.6rem;
+            border: 2px solid #000;
+            border-radius: 6px;
+            color: #000;
+            text-decoration: none;
+            cursor: pointer;
+            user-select: none;
+            font-weight: 700;
+            line-height: 1;
+            transition: background 0.2s, color 0.2s;
+        }
+
+        .grade a:hover {
+            background: #000;
+            color: #fff;
+        }
+
+        /* espaço extra entre DO e o + */
+        .grade a#mais {
+            margin-left: 1em;
+        }
+    </style>
+</head>
+<body>
+    <div class="grade" id="grade">
+        <!-- Linha 1: − na col 7, DO na col 8, + na col 9, ↓ na col 10 -->
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+        <a id="menos">−</a>
+        <span>DO</span>
+        <a id="mais">+</a>
+        <a id="inverter">↓</a>
+        <span></span><span></span><span></span><span></span><span></span>
+
+        <!-- Linha 2 -->
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+        <span>DO</span><span>RE</span><span>DO</span>
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+
+        <!-- Linha 3 -->
+        <span></span><span></span><span></span><span></span><span></span>
+        <span>DO</span><span>RE</span><span>MI</span><span>RE</span><span>DO</span>
+        <span></span><span></span><span></span><span></span><span></span>
+
+        <!-- Linha 4 -->
+        <span></span><span></span><span></span><span></span>
+        <span>DO</span><span>RE</span><span>MI</span><span>FA</span><span>MI</span><span>RE</span><span>DO</span>
+        <span></span><span></span><span></span><span></span>
+
+        <!-- Linha 5 -->
+        <span></span><span></span><span></span>
+        <span>DO</span><span>RE</span><span>MI</span><span>FA</span><span>SOL</span><span>FA</span><span>MI</span><span>RE</span><span>DO</span>
+        <span></span><span></span><span></span>
+
+        <!-- Linha 6 -->
+        <span></span><span></span>
+        <span>DO</span><span>RE</span><span>MI</span><span>FA</span><span>SOL</span><span>LA</span><span>SOL</span><span>FA</span><span>MI</span><span>RE</span><span>DO</span>
+        <span></span><span></span>
+
+        <!-- Linha 7 -->
+        <span></span>
+        <span>DO</span><span>RE</span><span>MI</span><span>FA</span><span>SOL</span><span>LA</span><span>SI</span><span>LA</span><span>SOL</span><span>FA</span><span>MI</span><span>RE</span><span>DO</span>
+        <span></span>
+
+        <!-- Linha 8 -->
+        <span>DO</span><span>RE</span><span>MI</span><span>FA</span><span>SOL</span><span>LA</span><span>SI</span><span>DO</span><span>SI</span><span>LA</span><span>SOL</span><span>FA</span><span>MI</span><span>RE</span><span>DO</span>
+    </div>
+
+    <script>
+        const grade = document.getElementById('grade');
+        const mais = document.getElementById('mais');
+        const menos = document.getElementById('menos');
+        const inverter = document.getElementById('inverter');
+
+        let tamanho = 1.6; // rem
+        let invertido = false;
+
+        function atualizarFonte() {
+            tamanho = Math.max(0.6, Math.min(5, tamanho));
+            grade.style.fontSize = tamanho + 'rem';
+        }
+
+        mais.addEventListener('click', (e) => {
+            e.preventDefault();
+            tamanho += 0.2;
+            atualizarFonte();
+        });
+
+        menos.addEventListener('click', (e) => {
+            e.preventDefault();
+            tamanho -= 0.2;
+            atualizarFonte();
+        });
+
+        // Sequências de notas
+        const notasNormais = [
+            [""], // placeholder linha 0 (não usada)
+            ["DO"],
+            ["DO","RE","DO"],
+            ["DO","RE","MI","RE","DO"],
+            ["DO","RE","MI","FA","MI","RE","DO"],
+            ["DO","RE","MI","FA","SOL","FA","MI","RE","DO"],
+            ["DO","RE","MI","FA","SOL","LA","SOL","FA","MI","RE","DO"],
+            ["DO","RE","MI","FA","SOL","LA","SI","LA","SOL","FA","MI","RE","DO"],
+            ["DO","RE","MI","FA","SOL","LA","SI","DO","SI","LA","SOL","FA","MI","RE","DO"]
+        ];
+
+        const notasInvertidas = [
+            [""],
+            ["DO"],
+            ["DO","SI","DO"],
+            ["DO","SI","LA","SI","DO"],
+            ["DO","SI","LA","SOL","LA","SI","DO"],
+            ["DO","SI","LA","SOL","FA","SOL","LA","SI","DO"],
+            ["DO","SI","LA","SOL","FA","MI","FA","SOL","LA","SI","DO"],
+            ["DO","SI","LA","SOL","FA","MI","RE","MI","FA","SOL","LA","SI","DO"],
+            ["DO","SI","LA","SOL","FA","MI","RE","DO","RE","MI","FA","SOL","LA","SI","DO"]
+        ];
+
+        function renderizar() {
+            const sequencia = invertido ? notasInvertidas : notasNormais;
+            const spans = grade.querySelectorAll('span');
+
+            // Pega apenas os spans que estão nas linhas 2-8 (ignora a linha 1)
+            // Filtra pelas coordenadas: os spans das linhas 2+ têm textContent vazio ou nota
+            // Estratégia: percorre todos os spans do grid em ordem, mas pula o primeiro bloco (linha 1)
+            // Linha 1 tem 15 elementos, mas 3 deles são <a>, então precisamos ser cuidadosos.
+
+            // Abordagem mais simples: remontar o conteúdo manualmente
+            // Mas como os <a> estão no HTML, vamos apenas atualizar os spans por linha.
+
+            // Coletar todos os spans em ordem (na ordem em que aparecem no DOM)
+            const todosSpans = Array.from(grade.querySelectorAll('span'));
+
+            // A linha 1 tem 13 spans (15 posições - 2 posições que são <a> e... espera, são 3 <a>)
+            // Linha 1: 6 spans vazios + <a menos> + <span DO> + <a mais> + <a inverter> + 5 spans vazios = 6+1+5 = 12 spans e 3 <a> = 15 elementos
+            // Linha 1 tem 12 spans. As linhas 2-8 têm 15 spans cada = 7*15 = 105. Total = 117 spans.
+
+            const spansLinha1 = 12;
+            const totalSpansLinhas2a8 = 105;
+
+            // Vamos reconstruir as linhas 2-8
+            let idx = spansLinha1;
+
+            for (let linha = 2; linha <= 8; linha++) {
+                const notasLinha = sequencia[linha];
+                const inicio = Math.floor((15 - notasLinha.length) / 2);
+                const fim = inicio + notasLinha.length;
+
+                for (let col = 0; col < 15; col++) {
+                    const span = todosSpans[idx];
+                    if (span) {
+                        if (col >= inicio && col < fim) {
+                            span.textContent = notasLinha[col - inicio];
+                        } else {
+                            span.textContent = "";
+                        }
+                    }
+                    idx++;
+                }
+            }
+        }
+
+        inverter.addEventListener('click', (e) => {
+            e.preventDefault();
+            invertido = !invertido;
+            inverter.textContent = invertido ? '↑' : '↓';
+            renderizar();
+        });
+    </script>
+</body>
+</html>
