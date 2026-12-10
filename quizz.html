@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz MSA</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .quiz-container {
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    width: 100%;
+    max-width: 720px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .quiz-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff;
+    padding: 24px 30px;
+  }
+  .quiz-header .top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .quiz-header h1 { font-size: 1.25rem; font-weight: 700; }
+  .counter {
+    font-size: 0.95rem;
+    background: rgba(255,255,255,0.2);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-weight: 600;
+  }
+  .progress-track {
+    height: 8px;
+    background: rgba(255,255,255,0.25);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #ffd166;
+    border-radius: 10px;
+    width: 0%;
+    transition: width 0.35s ease;
+  }
+
+  .quiz-body {
+    padding: 32px 30px;
+    flex: 1;
+    min-height: 320px;
+  }
+  .fase-tag {
+    display: inline-block;
+    font-size: 0.72rem;
+    background: #eef1ff;
+    color: #5a67d8;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 16px;
+  }
+  .pergunta-texto {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #2c3e50;
+    line-height: 1.45;
+    margin-bottom: 24px;
+  }
+
+  .opcoes { display: flex; flex-direction: column; gap: 12px; }
+  .opcao {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 15px 18px;
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+  .opcao:hover { border-color: #667eea; background: #eef1ff; }
+  .opcao input { display: none; }
+  .opcao .letra {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #475569;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    transition: all 0.18s ease;
+  }
+  .opcao.selected {
+    border-color: #667eea;
+    background: #eef1ff;
+  }
+  .opcao.selected .letra {
+    background: #667eea;
+    color: #fff;
+  }
+  .opcao.correct {
+    border-color: #22c55e;
+    background: #dcfce7;
+  }
+  .opcao.correct .letra { background: #22c55e; color: #fff; }
+  .opcao.wrong {
+    border-color: #ef4444;
+    background: #fee2e2;
+  }
+  .opcao.wrong .letra { background: #ef4444; color: #fff; }
+  .opcao.disabled { pointer-events: none; }
+
+  .feedback {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    display: none;
+  }
+  .feedback.show { display: block; }
+  .feedback.ok { background: #dcfce7; color: #15803d; }
+  .feedback.no { background: #fee2e2; color: #b91c1c; }
+
+  .quiz-footer {
+    padding: 18px 30px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    flex-wrap: wrap;
+  }
+  .btn {
+    padding: 11px 22px;
+    border: none;
+    border-radius: 10px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-next, .btn-finish, .btn-review, .btn-conclude, .btn-restart {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(102,126,234,0.4);
+  }
+  .btn-next:hover:not(:disabled),
+  .btn-finish:hover:not(:disabled),
+  .btn-review:hover:not(:disabled),
+  .btn-conclude:hover:not(:disabled),
+  .btn-restart:hover:not(:disabled) {
+    box-shadow: 0 8px 24px rgba(102,126,234,0.55);
+  }
+  .btn-finish {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    box-shadow: 0 6px 18px rgba(245,158,11,0.4);
+  }
+  .btn-finish:hover:not(:disabled) {
+    box-shadow: 0 8px 24px rgba(245,158,11,0.55);
+  }
+  .btn-conclude {
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    box-shadow: 0 6px 18px rgba(22,163,74,0.4);
+  }
+  .btn-conclude:hover:not(:disabled) {
+    box-shadow: 0 8px 24px rgba(22,163,74,0.55);
+  }
+  .btn-restart {
+    background: linear-gradient(135deg, #64748b, #475569);
+    box-shadow: 0 6px 18px rgba(100,116,139,0.35);
+  }
+  .btn-restart:hover:not(:disabled) {
+    box-shadow: 0 8px 24px rgba(100,116,139,0.5);
+  }
+  .footer-center { flex: 1; text-align: center; }
+  .dots { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #cbd5e1; transition: all 0.2s ease;
+  }
+  .dot.active { background: #667eea; transform: scale(1.3); }
+  .dot.answered { background: #a5b4fc; }
+  .dot.review-wrong { background: #ef4444; }
+  .dot.review-current { background: #f59e0b; transform: scale(1.3); }
+
+  .resultado {
+    display: none;
+    padding: 40px 30px;
+    text-align: center;
+  }
+  .resultado.show { display: block; }
+  .resultado h2 { font-size: 1.8rem; color: #2c3e50; margin-bottom: 10px; }
+  .resultado .big-score {
+    font-size: 4rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 10px 0;
+  }
+  .resultado p { color: #64748b; font-size: 1.05rem; margin-bottom: 10px; }
+  .resultado .btn { margin: 6px; }
+
+  .banner-revisao {
+    background: #fef3c7;
+    color: #92400e;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  .aviso-respostas {
+    background: #dbeafe;
+    color: #1e40af;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  @media (max-width: 560px) {
+    .quiz-header, .quiz-body, .quiz-footer { padding-left: 16px; padding-right: 16px; }
+    .pergunta-texto { font-size: 1.02rem; }
+    .opcao { font-size: 0.92rem; padding: 12px 14px; }
+    .btn { padding: 10px 14px; font-size: 0.85rem; }
+    .quiz-footer { gap: 8px; }
+    .footer-center { order: 3; flex-basis: 100%; margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="quiz-container">
+  <div class="quiz-header">
+    <div class="top-row">
+      <h1 id="tituloHeader">🎼 Quiz MSA</h1>
+      <span class="counter" id="counter">1 / 10</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <div class="quiz-body" id="quizBody"></div>
+
+  <div class="quiz-footer" id="quizFooter">
+    <div class="footer-center">
+      <div class="dots" id="dots"></div>
+    </div>
+    <button class="btn btn-next" id="btnNext" onclick="proxima()">Próxima →</button>
+    <button class="btn btn-finish" id="btnFinish" onclick="finalizar()">🏁 Finalizar</button>
+  </div>
+
+  <div class="resultado" id="resultado">
+    <h2>Resultado Parcial</h2>
+    <div class="big-score" id="bigScore">0%</div>
+    <p id="scoreDetail"></p>
+    <p id="scoreHint" style="font-size:0.9rem;"></p>
+    <div id="resultActions"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// PERGUNTAS (exemplo — troque pelo seu vetor de 500)
+// ============================================================
+const perguntas = [
+  { fase: "Fase 1 — Música e Som", pergunta: "O que é música?", opcoes: ["É a arte do silêncio","É a arte de expressar sentimentos","Não sei","É a arte dos ruídos"], correta: 1 },
+  { fase: "Fase 1 — Música e Som", pergunta: "O que é som?", opcoes: ["É tudo o que ouvimos.","É tudo o que vemos.","É tudo o que produz sons naturais.","É tudo o que sentimos."], correta: 0 },
+  { fase: "Fase 1 — Propriedades do Som", pergunta: "Quantas e quais são as propriedades do som?", opcoes: ["São 5: mi, sol, si, ré e fá.","São 4: duração, intensidade, timbre e altura.","São 4: melodia, harmonia, timbre e altura.","São 4: Melodia, Harmonia, Ritmo e Contraponto."], correta: 1 },
+  { fase: "Fase 1 — Propriedades do Som", pergunta: "O que é altura?", opcoes: ["É a propriedade do som ser curto ou longo.","É a propriedade do som ser fraco ou forte.","É a propriedade do som ser grave, médio ou agudo.","É a propriedade que permite reconhecer a origem do som."], correta: 2 },
+  { fase: "Fase 1 — Notas Musicais", pergunta: "A clave de sol é escrita na?", opcoes: ["Terceira linha","Segunda linha","Primeira linha","Quarta linha"], correta: 1 },
+  { fase: "Fase 1 — Notas Musicais", pergunta: "O nome PENTAGRAMA vem do grego:", opcoes: ["penta = linha; grama = cinco","penta = cinco; grama = kilo","penta = cinco; grama = linha","penta = seis; grama = linha"], correta: 2 },
+  { fase: "Fase 2 — Figuras Musicais", pergunta: "A semibreve é representada pelo número?", opcoes: ["4","2","1","3"], correta: 2 },
+  { fase: "Fase 2 — Figuras Musicais", pergunta: "Qual a figura que tem somente cabeça?", opcoes: ["Semibreve","Mínima","Semínima","Colcheia"], correta: 0 },
+  { fase: "Fase 2 — Compassos", pergunta: "O agrupamento de tempos de 4 em 4 indica um compasso?", opcoes: ["Ternário","Binário","Quaternário","Quádruplo"], correta: 2 },
+  { fase: "Fase 2 — Compassos", pergunta: "O número superior, nos compassos simples, indica:", opcoes: ["A figura que representa um tempo","Quantidade de barras de compasso","Quantidade de compassos","Quantidade de tempos"], correta: 3 }
+];
+
+// ============================================================
+// ESTADO
+// ============================================================
+const STORAGE_KEY = 'quiz_msa_progresso_v3';
+
+let indiceAtual = 0;
+let respostas = new Array(perguntas.length).fill(null);
+let modoRevisao = false;
+let listaRevisao = [];
+let indiceRevisao = 0;
+let revisaoRespondida = false;
+let revisaoEscolha = null;
+
+// ============================================================
+// PERSISTÊNCIA
+// ============================================================
+function salvarProgresso() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      indiceAtual,
+      respostas
+    }));
+  } catch (e) {}
+}
+
+function carregarProgresso() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.respostas)) return false;
+    if (data.respostas.length !== perguntas.length) return false;
+
+    respostas = data.respostas;
+    indiceAtual = typeof data.indiceAtual === 'number'
+      ? Math.min(Math.max(0, data.indiceAtual), perguntas.length - 1)
+      : 0;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function limparProgresso() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+}
+
+// ============================================================
+// ELEMENTOS
+// ============================================================
+const quizBody = document.getElementById('quizBody');
+const quizFooter = document.getElementById('quizFooter');
+const counter = document.getElementById('counter');
+const progressFill = document.getElementById('progressFill');
+const dotsContainer = document.getElementById('dots');
+const btnNext = document.getElementById('btnNext');
+const btnFinish = document.getElementById('btnFinish');
+const resultado = document.getElementById('resultado');
+const tituloHeader = document.getElementById('tituloHeader');
+
+// ============================================================
+// DOTS
+// ============================================================
+function renderizarDots() {
+  dotsContainer.innerHTML = '';
+
+  if (modoRevisao) {
+    listaRevisao.forEach((_, i) => {
+      const d = document.createElement('span');
+      d.className = 'dot';
+      if (i === indiceRevisao) d.classList.add('review-current');
+      else d.classList.add('review-wrong');
+      dotsContainer.appendChild(d);
+    });
+    return;
+  }
+
+  const total = perguntas.length;
+  const janela = 20;
+  const inicio = Math.max(0, indiceAtual - Math.floor(janela / 2));
+  const fim = Math.min(total, inicio + janela);
+
+  if (inicio > 0) {
+    const d = document.createElement('span');
+    d.className = 'dot';
+    d.style.background = 'transparent';
+    d.style.color = '#94a3b8';
+    d.style.width = 'auto';
+    d.style.fontSize = '0.75rem';
+    d.textContent = '…';
+    dotsContainer.appendChild(d);
+  }
+
+  for (let i = inicio; i < fim; i++) {
+    const d = document.createElement('span');
+    d.className = 'dot';
+    if (i === indiceAtual) d.classList.add('active');
+    else if (respostas[i] !== null) d.classList.add('answered');
+    dotsContainer.appendChild(d);
+  }
+
+  if (fim < total) {
+    const d = document.createElement('span');
+    d.className = 'dot';
+    d.style.background = 'transparent';
+    d.style.color = '#94a3b8';
+    d.style.width = 'auto';
+    d.style.fontSize = '0.75rem';
+    d.textContent = '…';
+    dotsContainer.appendChild(d);
+  }
+}
+
+// ============================================================
+// MODO NORMAL
+// ============================================================
+function renderizarPergunta() {
+  // Garantir que o modo normal esteja visível
+  quizBody.style.display = 'block';
+  quizFooter.style.display = 'flex';
+  resultado.classList.remove('show');
+  tituloHeader.textContent = '🎼 Quiz MSA';
+
+  const q = perguntas[indiceAtual];
+  const respostaAtual = respostas[indiceAtual];
+
+  let html = `<span class="fase-tag">${q.fase}</span>`;
+  html += `<div class="pergunta-texto">${indiceAtual + 1}. ${q.pergunta}</div>`;
+  html += `<div class="opcoes">`;
+
+  q.opcoes.forEach((op, i) => {
+    const letra = String.fromCharCode(65 + i);
+    let classes = 'opcao';
+    if (respostaAtual === i) classes += ' selected';
+
+    html += `<label class="${classes}" onclick="selecionar(${i})">
+      <input type="radio" name="q${indiceAtual}" ${respostaAtual === i ? 'checked' : ''}>
+      <span class="letra">${letra}</span>
+      <span>${op}</span>
+    </label>`;
+  });
+
+  html += `</div>`;
+  quizBody.innerHTML = html;
+
+  counter.textContent = `${indiceAtual + 1} / ${perguntas.length}`;
+  progressFill.style.width = ((indiceAtual + 1) / perguntas.length * 100) + '%';
+
+  // "Próxima" desabilitada até responder
+  btnNext.disabled = respostaAtual === null;
+
+  if (indiceAtual === perguntas.length - 1) {
+    btnNext.textContent = '🏁 Finalizar';
+    btnNext.className = 'btn btn-finish';
+    btnNext.disabled = respostaAtual === null;
+    btnFinish.style.display = 'none';
+  } else {
+    btnNext.textContent = 'Próxima →';
+    btnNext.className = 'btn btn-next';
+    btnFinish.style.display = 'inline-block';
+  }
+
+  btnFinish.textContent = '🏁 Finalizar';
+  btnFinish.className = 'btn btn-finish';
+
+  renderizarDots();
+}
+
+// ============================================================
+// MODO REVISÃO
+// ============================================================
+function renderizarRevisao() {
+  const qIdx = listaRevisao[indiceRevisao];
+  const q = perguntas[qIdx];
+
+  let html = `<div class="banner-revisao">🔍 Revisão de erros — ${indiceRevisao + 1} de ${listaRevisao.length}</div>`;
+  html += `<span class="fase-tag">${q.fase}</span>`;
+  html += `<div class="pergunta-texto">${qIdx + 1}. ${q.pergunta}</div>`;
+  html += `<div class="opcoes">`;
+
+  q.opcoes.forEach((op, i) => {
+    const letra = String.fromCharCode(65 + i);
+    let classes = 'opcao';
+
+    if (revisaoRespondida) {
+      classes += ' disabled';
+      if (i === q.correta) classes += ' correct';
+      else if (i === revisaoEscolha) classes += ' wrong';
+    } else {
+      if (revisaoEscolha === i) classes += ' selected';
+    }
+
+    html += `<label class="${classes}" onclick="selecionarRevisao(${i})">
+      <input type="radio" ${revisaoEscolha === i ? 'checked' : ''}>
+      <span class="letra">${letra}</span>
+      <span>${op}</span>
+    </label>`;
+  });
+
+  html += `</div>`;
+
+  if (!revisaoRespondida) {
+    html += `<div class="aviso-respostas">💡 Escolha outra resposta. A correta não será revelada até você responder.</div>`;
+  } else {
+    if (revisaoEscolha === q.correta) {
+      html += `<div class="feedback show ok">✅ Correto! Você acertou esta agora.</div>`;
+    } else {
+      html += `<div class="feedback show no">❌ Ainda incorreta. Tente novamente.</div>`;
+    }
+  }
+
+  quizBody.innerHTML = html;
+
+  counter.textContent = `${indiceRevisao + 1} / ${listaRevisao.length}`;
+  progressFill.style.width = ((indiceRevisao + 1) / listaRevisao.length * 100) + '%';
+
+  btnNext.disabled = !revisaoRespondida;
+
+  if (indiceRevisao === listaRevisao.length - 1) {
+    btnNext.textContent = '📊 Voltar ao Resultado';
+    btnNext.className = 'btn btn-review';
+  } else {
+    btnNext.textContent = 'Próxima →';
+    btnNext.className = 'btn btn-next';
+  }
+
+  btnFinish.style.display = 'none';
+
+  renderizarDots();
+}
+
+// ============================================================
+// AÇÕES — MODO NORMAL
+// ============================================================
+function selecionar(opcaoIdx) {
+  if (modoRevisao) return;
+  respostas[indiceAtual] = opcaoIdx;
+  salvarProgresso();
+  renderizarPergunta();
+}
+
+function proxima() {
+  if (modoRevisao) {
+    if (indiceRevisao < listaRevisao.length - 1) {
+      indiceRevisao++;
+      revisaoRespondida = false;
+      revisaoEscolha = null;
+      renderizarRevisao();
+    } else {
+      modoRevisao = false;
+      mostrarResultado();
+    }
+    return;
+  }
+
+  if (respostas[indiceAtual] === null) return;
+
+  if (indiceAtual === perguntas.length - 1) {
+    finalizar();
+    return;
+  }
+
+  indiceAtual++;
+  salvarProgresso();
+  renderizarPergunta();
+}
+
+// ============================================================
+// AÇÕES — MODO REVISÃO
+// ============================================================
+function selecionarRevisao(opcaoIdx) {
+  if (!modoRevisao) return;
+  if (revisaoRespondida) return;
+
+  revisaoEscolha = opcaoIdx;
+  revisaoRespondida = true;
+
+  const qIdx = listaRevisao[indiceRevisao];
+  const q = perguntas[qIdx];
+
+  respostas[qIdx] = opcaoIdx;
+  salvarProgresso();
+
+  if (opcaoIdx === q.correta) {
+    setTimeout(() => {
+      listaRevisao.splice(indiceRevisao, 1);
+      revisaoRespondida = false;
+      revisaoEscolha = null;
+
+      if (listaRevisao.length === 0) {
+        modoRevisao = false;
+        mostrarResultado();
+        return;
+      }
+
+      if (indiceRevisao >= listaRevisao.length) {
+        indiceRevisao = listaRevisao.length - 1;
+      }
+
+      renderizarRevisao();
+    }, 900);
+  } else {
+    renderizarRevisao();
+  }
+}
+
+// ============================================================
+// FINALIZAR
+// ============================================================
+function finalizar() {
+  mostrarResultado();
+}
+
+// ============================================================
+// RESULTADO — considera só as respondidas
+// ============================================================
+function mostrarResultado() {
+  const respondidas = [];
+  const acertosLista = [];
+  const errosLista = [];
+
+  perguntas.forEach((q, i) => {
+    if (respostas[i] !== null) {
+      respondidas.push(i);
+      if (respostas[i] === q.correta) acertosLista.push(i);
+      else errosLista.push(i);
+    }
+  });
+
+  listaRevisao = errosLista.slice();
+
+  const totalRespondidas = respondidas.length;
+  const acertos = acertosLista.length;
+  const erros = errosLista.length;
+  const pct = totalRespondidas > 0 ? Math.round((acertos / totalRespondidas) * 100) : 0;
+
+  document.getElementById('bigScore').textContent = pct + '%';
+  document.getElementById('scoreDetail').textContent =
+    `${acertos} acerto(s) · ${erros} erro(s) · ${totalRespondidas} respondida(s)`;
+
+  const hint = document.getElementById('scoreHint');
+  if (totalRespondidas === perguntas.length) {
+    hint.textContent = '✅ Você respondeu todas as perguntas.';
+  } else {
+    hint.textContent = `📝 Você respondeu ${totalRespondidas} de ${perguntas.length} perguntas até agora.`;
+  }
+
+  const resultActions = document.getElementById('resultActions');
+  resultActions.innerHTML = '';
+
+  if (erros > 0) {
+    const btnRevisar = document.createElement('button');
+    btnRevisar.className = 'btn btn-review';
+    btnRevisar.textContent = `🔍 Revisar ${erros} errada(s)`;
+    btnRevisar.onclick = iniciarRevisao;
+    resultActions.appendChild(btnRevisar);
+  }
+
+  const btnInicio = document.createElement('button');
+  btnInicio.className = 'btn btn-restart';
+  btnInicio.textContent = '🔄 Voltar ao Início';
+  btnInicio.onclick = voltarAoInicio;
+  resultActions.appendChild(btnInicio);
+
+  const finalizouNoMeio = indiceAtual < perguntas.length - 1;
+
+  if (finalizouNoMeio) {
+    const btnContinuar = document.createElement('button');
+    btnContinuar.className = 'btn btn-next';
+    btnContinuar.textContent = '▶️ Continuar';
+    btnContinuar.onclick = continuarDeOndeParou;
+    resultActions.appendChild(btnContinuar);
+
+    const btnConcluir = document.createElement('button');
+    btnConcluir.className = 'btn btn-conclude';
+    btnConcluir.textContent = '🏁 Concluir';
+    btnConcluir.onclick = concluirDefinitivo;
+    resultActions.appendChild(btnConcluir);
+  }
+
+  quizBody.style.display = 'none';
+  quizFooter.style.display = 'none';
+  resultado.classList.add('show');
+  tituloHeader.textContent = '📊 Resultado Parcial';
+}
+
+// ============================================================
+// NAVEGAÇÃO PÓS-RESULTADO
+// ============================================================
+function continuarDeOndeParou() {
+  resultado.classList.remove('show');
+  renderizarPergunta();
+}
+
+function concluirDefinitivo() {
+  mostrarResultadoFinalDefinitivo();
+}
+
+function mostrarResultadoFinalDefinitivo() {
+  const respondidas = [];
+  const acertosLista = [];
+  const errosLista = [];
+
+  perguntas.forEach((q, i) => {
+    if (respostas[i] !== null) {
+      respondidas.push(i);
+      if (respostas[i] === q.correta) acertosLista.push(i);
+      else errosLista.push(i);
+    }
+  });
+
+  listaRevisao = errosLista.slice();
+
+  const totalRespondidas = respondidas.length;
+  const acertos = acertosLista.length;
+  const erros = errosLista.length;
+  const pct = totalRespondidas > 0 ? Math.round((acertos / totalRespondidas) * 100) : 0;
+
+  document.getElementById('bigScore').textContent = pct + '%';
+  document.getElementById('scoreDetail').textContent =
+    `${acertos} acerto(s) · ${erros} erro(s) · ${totalRespondidas} respondida(s)`;
+
+  const hint = document.getElementById('scoreHint');
+  if (totalRespondidas === perguntas.length) {
+    hint.textContent = '✅ Você respondeu todas as perguntas.';
+  } else {
+    hint.textContent = `📝 Você encerrou com ${totalRespondidas} de ${perguntas.length} perguntas respondidas.`;
+  }
+
+  const resultActions = document.getElementById('resultActions');
+  resultActions.innerHTML = '';
+
+  if (erros > 0) {
+    const btnRevisar = document.createElement('button');
+    btnRevisar.className = 'btn btn-review';
+    btnRevisar.textContent = `🔍 Revisar ${erros} errada(s)`;
+    btnRevisar.onclick = iniciarRevisao;
+    resultActions.appendChild(btnRevisar);
+  }
+
+  const btnInicio = document.createElement('button');
+  btnInicio.className = 'btn btn-restart';
+  btnInicio.textContent = '🔄 Voltar ao Início';
+  btnInicio.onclick = voltarAoInicio;
+  resultActions.appendChild(btnInicio);
+
+  quizBody.style.display = 'none';
+  quizFooter.style.display = 'none';
+  resultado.classList.add('show');
+  tituloHeader.textContent = '📊 Resultado Final';
+}
+
+// ============================================================
+// VOLTAR AO INÍCIO — SEM CONFIRM, SEM LIMPAR RESPOSTAS
+// ============================================================
+function voltarAoInicio() {
+  modoRevisao = false;
+  indiceRevisao = 0;
+  revisaoRespondida = false;
+  revisaoEscolha = null;
+  indiceAtual = 0;
+
+  salvarProgresso();
+
+  resultado.classList.remove('show');
+  renderizarPergunta();
+}
+
+// ============================================================
+// REVISÃO
+// ============================================================
+function iniciarRevisao() {
+  modoRevisao = true;
+  indiceRevisao = 0;
+  revisaoRespondida = false;
+  revisaoEscolha = null;
+
+  resultado.classList.remove('show');
+  quizBody.style.display = 'block';
+  quizFooter.style.display = 'flex';
+  tituloHeader.textContent = '🔍 Revisão de Erros';
+
+  renderizarRevisao();
+}
+
+// ============================================================
+// REINICIAR (zerar tudo) — usado só se quiser apagar progresso
+// ============================================================
+function reiniciar() {
+  indiceAtual = 0;
+  respostas = new Array(perguntas.length).fill(null);
+  modoRevisao = false;
+  listaRevisao = [];
+  indiceRevisao = 0;
+  revisaoRespondida = false;
+  revisaoEscolha = null;
+
+  limparProgresso();
+
+  resultado.classList.remove('show');
+  renderizarPergunta();
+}
+
+// ============================================================
+// INICIALIZAÇÃO
+// ============================================================
+(function init() {
+  carregarProgresso();
+  renderizarPergunta();
+})();
+</script>
+</body>
+</html>
